@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Repaso 6º · Juegos para repasar en casa</title>
+<meta name="theme-color" content="#0f1220">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<div class="header"><div class="wrap">
+  <h2>Repaso 6º</h2>
+  <span class="chip" id="who" hidden></span>
+  <button class="btn ghost sm" type="button" id="btnOut" hidden>Salir</button>
+  <button class="iconbtn theme-btn" type="button" aria-label="Cambiar modo claro u oscuro">🌙</button>
+</div></div>
+
+<!-- ============ ACCESO ============ -->
+<main class="wrap portal" id="v-login" hidden>
+  <div class="intro">
+    <div class="eyebrow">6º de Primaria</div>
+    <h1>Juegos para repasar en casa</h1>
+    <p>Entra con tu usuario y tu PIN. Tu progreso se guarda en tu cuenta y puedes seguir desde cualquier ordenador, tablet o móvil.</p>
+  </div>
+
+  <div class="authcard">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" class="tab on" id="tabIn" aria-selected="true">Entrar</button>
+      <button type="button" role="tab" class="tab" id="tabNew" aria-selected="false">Crear usuario</button>
+    </div>
+
+    <form id="fIn" class="form" autocomplete="on" novalidate>
+      <label class="field"><span>Usuario</span>
+        <input id="inUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></label>
+      <label class="field"><span>PIN (6 números)</span>
+        <input id="inPin" name="password" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" required></label>
+      <p class="ferr" id="inErr" role="alert"></p>
+      <button class="btn" type="submit" id="inGo">Entrar</button>
+      <p class="fnote">¿Has olvidado el PIN? Díselo a tu profe y te pondrá uno nuevo.</p>
+    </form>
+
+    <form id="fNew" class="form" autocomplete="off" novalidate hidden>
+      <label class="field"><span>Elige un usuario</span>
+        <input id="nwUser" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required>
+        <small>De 3 a 20 letras o números, sin espacios ni tildes. <b>No uses tu nombre real</b>: invéntate un apodo (por ejemplo, <i>tigre27</i>).</small></label>
+      <label class="field"><span>Elige un PIN de 6 números</span>
+        <input id="nwPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" required>
+        <small>No se lo digas a nadie y apúntalo en un sitio seguro.</small></label>
+      <label class="field"><span>Repite el PIN</span>
+        <input id="nwPin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" required></label>
+      <label class="field"><span>Código de clase</span>
+        <input id="nwCode" autocapitalize="characters" spellcheck="false" maxlength="30" required>
+        <small>Te lo da tu profe.</small></label>
+      <p class="ferr" id="nwErr" role="alert"></p>
+      <button class="btn" type="submit" id="nwGo">Crear usuario y entrar</button>
+    </form>
+  </div>
+
+  <p class="fnote privacy">Solo se guarda tu usuario, tu PIN (cifrado) y tus puntos del juego. No se guarda tu nombre ni ningún otro dato.</p>
+</main>
+
+<!-- ============ TEMAS ============ -->
+<main class="wrap portal" id="v-temas" hidden>
+  <div class="intro">
+    <div class="eyebrow">6º de Primaria</div>
+    <h1 id="hola"></h1>
+    <p>Elige un tema para repasar. Los temas nuevos aparecen aquí cuando empezáis a trabajarlos en clase.</p>
+  </div>
+  <div id="listaTemas" class="subjects"></div>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="comun.js"></script>
+<script>
+(() => {
+  const api = REP6API, $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+  /* Modo claro / oscuro (misma preferencia que en los juegos) */
+  const TK = 'rep6_modo', root = document.documentElement;
+  const eff = () => root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const paint = () => document.querySelectorAll('.theme-btn').forEach(b => { const d = eff() === 'dark'; b.textContent = d ? '☀️' : '🌙'; b.title = d ? 'Modo claro' : 'Modo oscuro'; });
+  try { const t = JSON.parse(localStorage.getItem(TK)); if (t === 'dark' || t === 'light') root.dataset.theme = t; } catch(e){}
+  paint();
+  document.addEventListener('click', e => { if (!e.target.closest('.theme-btn')) return; const t = eff() === 'dark' ? 'light' : 'dark'; root.dataset.theme = t; try { localStorage.setItem(TK, JSON.stringify(t)); } catch(e){} paint(); });
+
+  /* A dónde volver después de entrar (solo a un juego de esta web) */
+  const volver = new URLSearchParams(location.search).get('volver') || '';
+  const destino = /^juego\.html\?t=[a-z0-9-]{1,40}(&.*)?$/.test(volver) ? volver : null;
+
+  /* ---------- Acceso ---------- */
+  const tab = nuevo => {
+    $('#tabIn').classList.toggle('on', !nuevo); $('#tabNew').classList.toggle('on', nuevo);
+    $('#tabIn').setAttribute('aria-selected', !nuevo); $('#tabNew').setAttribute('aria-selected', nuevo);
+    $('#fIn').hidden = nuevo; $('#fNew').hidden = !nuevo;
+    (nuevo ? $('#nwUser') : $('#inUser')).focus();
+  };
+  $('#tabIn').onclick = () => tab(false);
+  $('#tabNew').onclick = () => tab(true);
+  document.querySelectorAll('input[inputmode="numeric"]').forEach(i => i.addEventListener('input', () => { i.value = i.value.replace(/\D/g, '').slice(0, 6); }));
+  ['#inUser', '#nwUser'].forEach(s => $(s).addEventListener('input', e => { const i = e.target, v = i.value.toLowerCase().replace(/\s/g, ''); if (v !== i.value) i.value = v; }));
+
+  const ocupado = (btn, si, txt) => { btn.disabled = si; if (txt) btn.textContent = txt; };
+  const despues = () => { if (destino) location.replace(destino); else mostrarTemas(); };
+
+  $('#fIn').addEventListener('submit', async e => {
+    e.preventDefault(); const err = $('#inErr'); err.textContent = '';
+    const u = $('#inUser').value.trim(), p = $('#inPin').value;
+    if (!u || !/^\d{6}$/.test(p)) { err.textContent = 'Escribe tu usuario y tu PIN de 6 números.'; return; }
+    ocupado($('#inGo'), true, 'Entrando…');
+    const r = await api.entrar(u, p);
+    ocupado($('#inGo'), false, 'Entrar');
+    if (r.ok) { $('#inPin').value = ''; despues(); } else { err.textContent = api.msg(r); $('#inPin').value = ''; $('#inPin').focus(); }
+  });
+
+  $('#fNew').addEventListener('submit', async e => {
+    e.preventDefault(); const err = $('#nwErr'); err.textContent = '';
+    const u = $('#nwUser').value.trim(), p = $('#nwPin').value, p2 = $('#nwPin2').value, c = $('#nwCode').value.trim();
+    if (!/^[a-z0-9_.-]{3,20}$/.test(u)) { err.textContent = api.ERR.USUARIO_NO_VALIDO; return; }
+    if (!/^\d{6}$/.test(p)) { err.textContent = api.ERR.PIN_NO_VALIDO; return; }
+    if (/^(\d)\1{5}$/.test(p) || p === '123456' || p === '654321') { err.textContent = 'Ese PIN es demasiado fácil de adivinar. Elige otro.'; return; }
+    if (p !== p2) { err.textContent = 'Los dos PIN no coinciden.'; return; }
+    if (!c) { err.textContent = 'Escribe el código de clase.'; return; }
+    ocupado($('#nwGo'), true, 'Creando…');
+    const r = await api.registrar(u, p, c);
+    ocupado($('#nwGo'), false, 'Crear usuario y entrar');
+    if (r.ok) { ['#nwPin', '#nwPin2'].forEach(s => $(s).value = ''); despues(); } else err.textContent = api.msg(r);
+  });
+
+  $('#btnOut').onclick = async () => { await api.salir(); mostrarLogin(); };
+
+  function mostrarLogin(){
+    $('#who').hidden = $('#btnOut').hidden = true;
+    $('#v-temas').hidden = true; $('#v-login').hidden = false;
+    if (!api.configurado()) $('#inErr').textContent = api.ERR.SIN_CONFIG;
+  }
+
+  /* ---------- Temas ---------- */
+  async function mostrarTemas(){
+    const s = api.sesion(); if (!s) return mostrarLogin();
+    $('#who').textContent = '👤 ' + s.usuario; $('#who').hidden = $('#btnOut').hidden = false;
+    $('#hola').textContent = `Hola, ${s.usuario}`;
+    $('#v-login').hidden = true; $('#v-temas').hidden = false;
+    const box = $('#listaTemas'); box.innerHTML = '<div class="empty">Cargando temas…</div>';
+    let lista;
+    try { lista = await api.cargarTemas(); } catch(e){ box.innerHTML = '<div class="empty">No se han podido cargar los temas. Comprueba la conexión.</div>'; return; }
+    const temas = (lista.temas || []).filter(api.visible);
+    if (!temas.length){ box.innerHTML = '<div class="empty">Todavía no hay temas abiertos.</div>'; return; }
+    const orden = lista.asignaturas || [...new Set(temas.map(t => t.asignatura))];
+    box.innerHTML = '';
+    orden.forEach(a => {
+      const ts = temas.filter(t => t.asignatura === a).sort((x, y) => (x.tema || 0) - (y.tema || 0)); if (!ts.length) return;
+      const sec = document.createElement('section'); sec.className = 'sec';
+      sec.innerHTML = `<div class="sec-head"><h3>${esc(a)}</h3><p>${ts.length} ${ts.length === 1 ? 'tema' : 'temas'}</p></div><div class="grid">${ts.map(t =>
+        `<a class="ucard" href="juego.html?t=${encodeURIComponent(t.id)}"><span class="eyebrow">Tema ${esc(t.tema ?? '')}</span><span class="ctitle">${esc(t.titulo)}</span><span class="cmeta">Practicar, exámenes y fichas</span></a>`).join('')}</div>`;
+      box.appendChild(sec);
+    });
+    api.subirPendientes();
+  }
+
+  if (api.sesion()) { if (destino) location.replace(destino); else mostrarTemas(); } else mostrarLogin();
+})();
+</script>
+</body>
+</html>

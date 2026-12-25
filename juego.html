@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Repaso 6º</title>
+<meta name="theme-color" content="#0f1220">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<!-- ============ CARGANDO / AVISO ============ -->
+<section id="s-load" class="screen active">
+  <div class="wrap center-msg">
+    <div class="loader" id="loadSpin" aria-hidden="true"></div>
+    <h2 id="loadTitle">Cargando…</h2>
+    <p id="loadText"></p>
+    <a class="btn ghost" href="index.html" id="loadBack" hidden>← Volver a los temas</a>
+  </div>
+</section>
+
+<!-- ============ INICIO ============ -->
+<section id="s-start" class="screen">
+  <div class="wrap">
+    <div class="topright"><a class="btn ghost sm" href="index.html">← Todos los temas</a><button class="iconbtn theme-btn" type="button" aria-label="Cambiar modo claro u oscuro">🌙</button></div>
+    <div class="hero">
+      <div class="hero-mark" id="heroMark" aria-hidden="true"></div>
+      <div>
+        <div class="eyebrow" id="startEyebrow"></div>
+        <h1 id="startTitle"></h1>
+        <p id="startSub"></p>
+        <div class="facts" id="startFacts"></div>
+      </div>
+    </div>
+    <div class="namecard">
+      <label>Has entrado como <b id="whoName"></b></label>
+      <div class="namerow">
+        <button class="btn" type="button" id="btnStart">Empezar</button>
+        <button class="btn ghost" type="button" id="btnHistStart">Partidas guardadas</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ MENÚ ============ -->
+<section id="s-menu" class="screen">
+  <div class="header"><div class="wrap">
+    <h2 id="hello"></h2>
+    <button class="btn ghost sm" type="button" id="btnHist">Partidas</button>
+    <a class="btn ghost sm" href="index.html">Temas</a>
+    <button class="iconbtn theme-btn" type="button" aria-label="Cambiar modo claro u oscuro">🌙</button>
+  </div></div>
+  <div class="wrap menu" id="menuBody"></div>
+</section>
+
+<!-- ============ JUEGO ============ -->
+<section id="s-game" class="screen">
+  <div class="header gbar"><div class="wrap">
+    <button class="iconbtn" type="button" id="btnHome" aria-label="Salir al menú">✕</button>
+    <div class="gprog"><small id="qcount"></small><div class="meter"><i id="bar"></i></div></div>
+    <div class="hud"><span class="chip xp" id="hudXP">0 XP</span><span class="chip" id="hudStreak">🔥 0</span></div>
+    <button class="iconbtn theme-btn" type="button" aria-label="Cambiar modo claro u oscuro">🌙</button>
+  </div></div>
+  <main class="wrap game">
+    <div class="fhead" id="fhead" hidden></div>
+    <div class="eyebrow" id="qtag"></div>
+    <h2 id="qtext"></h2>
+    <div class="paper" id="qpaper" hidden>✏️ Haz las operaciones en un papel y escribe aquí solo el resultado.</div>
+    <div id="qvis"></div>
+    <div class="hintbox" id="qhintBox" hidden></div>
+    <div id="qarea"></div>
+  </main>
+  <div class="dock"><div class="wrap">
+    <div class="fb" id="fb" hidden><div id="fbTitle"></div><div id="fbText"></div></div>
+    <div class="dockrow">
+      <button class="btn ghost" type="button" id="btnHint">💡 Pista (−5 XP)</button>
+      <button class="btn" type="button" id="btnMain">Comprobar</button>
+    </div>
+  </div></div>
+</section>
+
+<!-- ============ RESUMEN ============ -->
+<section id="s-summary" class="screen">
+  <div class="header"><div class="wrap">
+    <h2 id="sumTitle">Resultado</h2>
+    <button class="iconbtn theme-btn" type="button" aria-label="Cambiar modo claro u oscuro">🌙</button>
+  </div></div>
+  <div class="wrap sum" id="sumBody"></div>
+</section>
+
+<!-- ============ PARTIDAS ============ -->
+<section id="s-history" class="screen">
+  <div class="header"><div class="wrap">
+    <h2>Partidas guardadas</h2>
+    <button class="btn ghost sm" type="button" id="btnHistBack">Volver</button>
+    <button class="iconbtn theme-btn" type="button" aria-label="Cambiar modo claro u oscuro">🌙</button>
+  </div></div>
+  <div class="wrap hist">
+    <p style="margin:0;color:var(--muted)">Se guardan en tu cuenta: puedes seguirlas desde cualquier dispositivo.</p>
+    <div class="filters" id="histFilters"></div>
+    <div class="rvlist" id="histList"></div>
+    <button class="btn ghost sm" type="button" id="btnDelAll" style="align-self:flex-start">Borrar estas partidas</button>
+  </div>
+</section>
+
+<!-- ============ DETALLE ============ -->
+<section id="s-detail" class="screen">
+  <div class="header"><div class="wrap">
+    <h2 id="detTitle"></h2>
+    <button class="btn ghost sm" type="button" id="btnDetBack">Volver</button>
+  </div></div>
+  <div class="wrap sum" id="detBody"></div>
+</section>
+
+<div class="modal" id="modal" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <h3 id="mTitle"></h3><p id="mText"></p>
+  <div class="btnrow"><button class="btn" type="button" id="mYes"></button><button class="btn ghost" type="button" id="mNo"></button></div>
+</div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="comun.js"></script>
+<script>
+/* Arranque: sesión → tema visible → datos del tema → progreso de la cuenta → motor del juego */
+(async () => {
+  const api = REP6API;
+  const aviso = (titulo, texto) => {
+    document.getElementById('loadSpin').hidden = true;
+    document.getElementById('loadTitle').textContent = titulo;
+    document.getElementById('loadText').textContent = texto || '';
+    document.getElementById('loadBack').hidden = false;
+  };
+  const carga = src => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ko; document.body.appendChild(s); });
+  const aLogin = () => location.replace('index.html?volver=' + encodeURIComponent('juego.html' + location.search));
+
+  const id = new URLSearchParams(location.search).get('t') || '';
+  if (!/^[a-z0-9-]{1,40}$/.test(id)) return aviso('Tema no encontrado', 'Vuelve a la lista de temas y elige uno.');
+  if (!api.sesion()) return aLogin();
+
+  let lista;
+  try { lista = await api.cargarTemas(); } catch(e){ return aviso('No se ha podido cargar', 'Comprueba la conexión a internet y vuelve a probar.'); }
+  const t = (lista.temas || []).find(x => x.id === id);
+  if (!t) return aviso('Tema no encontrado', 'Vuelve a la lista de temas y elige uno.');
+  if (!api.visible(t)) return aviso('Este tema aún no está disponible', 'Tu profe lo abrirá cuando empecéis a trabajarlo en clase.');
+
+  try { await carga('temas/' + id + '.js?v=' + (t.version || 1)); } catch(e){ return aviso('No se ha podido cargar el tema', 'Comprueba la conexión a internet y vuelve a probar.'); }
+
+  const r = await api.sincronizarTema(CONFIG.clave);
+  if (r.error === 'SESION_CADUCADA') return aLogin();
+  // Sin conexión: se juega igual con lo guardado en el dispositivo y se sube después.
+
+  try { await carga('motor.js?v=' + (lista.motor || 1)); } catch(e){ return aviso('No se ha podido cargar el juego', 'Comprueba la conexión a internet y vuelve a probar.'); }
+  show('#s-start');
+})();
+</script>
+</body>
+</html>

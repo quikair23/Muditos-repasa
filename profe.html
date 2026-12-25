@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Panel del profesor · Repaso 6º</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<div class="header"><div class="wrap">
+  <h2>Panel del profesor</h2>
+  <a class="btn ghost sm" href="index.html">Ver la web</a>
+  <button class="iconbtn theme-btn" type="button" aria-label="Cambiar modo claro u oscuro">🌙</button>
+</div></div>
+
+<main class="wrap panel">
+
+  <!-- ============ TEMAS ============ -->
+  <section class="card" id="cTemas">
+    <h3>Temas</h3>
+    <p><b>Auto</b>: aparece a partir de la fecha. <b>Abierto</b>: aparece ya. <b>Cerrado</b>: no aparece aunque haya pasado la fecha.</p>
+    <div class="inline" id="ghBox">
+      <label class="field"><span>Clave de GitHub (token)</span>
+        <input id="ghToken" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+        <small>Solo hace falta la primera vez en este navegador. Sin ella puedes ver los temas, pero no guardar cambios.</small></label>
+      <button class="btn ghost sm" type="button" id="ghSave">Guardar clave</button>
+    </div>
+    <div id="ghOk" hidden class="inline"><span class="chip good">✔ Clave de GitHub guardada en este navegador</span><button class="btn ghost sm" type="button" id="ghForget">Olvidar clave</button></div>
+    <div id="tList"><div class="empty">Cargando…</div></div>
+    <p class="ferr" id="tErr" role="alert"></p>
+    <p class="fok" id="tOk" role="status"></p>
+    <div class="btnrow"><button class="btn" type="button" id="tSave" disabled>Guardar cambios de temas</button></div>
+  </section>
+
+  <!-- ============ ALUMNOS ============ -->
+  <section class="card" id="cAlumnos">
+    <h3>Alumnos</h3>
+    <p>Código de clase, creación de usuarios y PIN olvidados. Aquí no se ve el progreso de nadie.</p>
+    <form class="inline" id="fKey" autocomplete="off">
+      <label class="field"><span>Clave del profesor</span>
+        <input id="pKey" type="password" autocomplete="current-password" required>
+        <small>Se recuerda solo mientras esta pestaña esté abierta.</small></label>
+      <button class="btn sm" type="submit" id="pGo">Entrar</button>
+    </form>
+    <p class="ferr" id="pErr" role="alert"></p>
+
+    <div id="pBody" hidden>
+      <form class="inline" id="fCfg">
+        <label class="field"><span>Código de clase</span><input id="cCode" maxlength="30" autocapitalize="characters" spellcheck="false"></label>
+        <label class="switch"><input type="checkbox" id="cOpen"> Se pueden crear usuarios</label>
+        <button class="btn sm" type="submit">Guardar</button>
+      </form>
+      <p class="fnote">Consejo: abre la creación de usuarios el día que lo hagáis en clase y ciérrala cuando estén todos.</p>
+      <p class="fok" id="cOk" role="status"></p>
+      <h3 style="font-size:18px; margin-top:8px">Usuarios (<span id="nAl">0</span>)</h3>
+      <div id="aList"></div>
+      <details style="margin-top:8px">
+        <summary style="cursor:pointer; font-weight:700">Cambiar la clave del profesor</summary>
+        <form class="inline" id="fNewKey" style="margin-top:10px">
+          <label class="field"><span>Nueva clave (mín. 8 caracteres)</span><input id="nKey" type="password" autocomplete="new-password"></label>
+          <button class="btn ghost sm" type="submit">Cambiar</button>
+        </form>
+      </details>
+    </div>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script src="comun.js"></script>
+<script>
+(() => {
+  const api = REP6API, C = window.REP6, $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+  /* Modo claro / oscuro */
+  const TK = 'rep6_modo', root = document.documentElement;
+  const eff = () => root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const paint = () => document.querySelectorAll('.theme-btn').forEach(b => { b.textContent = eff() === 'dark' ? '☀️' : '🌙'; });
+  try { const t = JSON.parse(localStorage.getItem(TK)); if (t === 'dark' || t === 'light') root.dataset.theme = t; } catch(e){}
+  paint();
+  document.addEventListener('click', e => { if (!e.target.closest('.theme-btn')) return; const t = eff() === 'dark' ? 'light' : 'dark'; root.dataset.theme = t; try { localStorage.setItem(TK, JSON.stringify(t)); } catch(e){} paint(); });
+
+  /* =================== TEMAS (temas.json en GitHub) =================== */
+  const GHK = 'rep6_gh';
+  const gh = C.github || {};
+  const ghUrl = `https://api.github.com/repos/${gh.owner}/${gh.repo}/contents/temas.json`;
+  const token = () => localStorage.getItem(GHK) || '';
+  const b64dec = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), c => c.charCodeAt(0)));
+  const b64enc = s => { const by = new TextEncoder().encode(s); let bin = ''; by.forEach(x => bin += String.fromCharCode(x)); return btoa(bin); };
+  let datos = null, sha = null, cambiado = false;
+
+  function pintaGh(){ const t = !!token(); $('#ghBox').hidden = t; $('#ghOk').hidden = !t; }
+  $('#ghSave').onclick = () => { const v = $('#ghToken').value.trim(); if (!v) return; localStorage.setItem(GHK, v); $('#ghToken').value = ''; pintaGh(); cargaTemas(); };
+  $('#ghForget').onclick = () => { localStorage.removeItem(GHK); pintaGh(); cargaTemas(); };
+
+  async function cargaTemas(){
+    $('#tErr').textContent = ''; $('#tOk').textContent = ''; cambiado = false; $('#tSave').disabled = true;
+    try {
+      if (token()){
+        const r = await fetch(`${ghUrl}?ref=${gh.rama || 'main'}&t=${Date.now()}`, {headers:{Authorization:'Bearer ' + token(), Accept:'application/vnd.github+json'}, cache:'no-store'});
+        if (r.status === 401 || r.status === 403) throw new Error('La clave de GitHub no es válida o no tiene permiso sobre el repositorio.');
+        if (!r.ok) throw new Error('No se ha podido leer temas.json desde GitHub (' + r.status + ').');
+        const j = await r.json(); sha = j.sha; datos = JSON.parse(b64dec(j.content));
+      } else { datos = await api.cargarTemas(); sha = null; }
+    } catch(e){ $('#tErr').textContent = e.message || String(e); $('#tList').innerHTML = ''; return; }
+    pintaTemas();
+  }
+
+  function pintaTemas(){
+    const box = $('#tList'); box.innerHTML = '';
+    const temas = datos.temas || [];
+    if (!temas.length){ box.innerHTML = '<div class="empty">Todavía no hay temas.</div>'; return; }
+    const orden = datos.asignaturas || [...new Set(temas.map(t => t.asignatura))];
+    orden.forEach(a => {
+      const ts = temas.filter(t => t.asignatura === a).sort((x, y) => (x.tema || 0) - (y.tema || 0)); if (!ts.length) return;
+      const h = document.createElement('div'); h.className = 'eyebrow'; h.style.marginTop = '10px'; h.textContent = a; box.appendChild(h);
+      ts.forEach(t => {
+        const row = document.createElement('div'); row.className = 'trow';
+        const estado = t.estado || 'auto';
+        row.innerHTML = `<div class="tt"><b>Tema ${esc(t.tema ?? '')} · ${esc(t.titulo)}</b><small class="vis"></small></div>
+          <input type="date" value="${esc(t.fecha || '')}" aria-label="Fecha prevista">
+          <div class="seg" role="group" aria-label="Estado">${['auto', 'abierto', 'cerrado'].map(e => `<button type="button" data-e="${e}" class="${e === estado ? 'on' : ''}">${e[0].toUpperCase() + e.slice(1)}</button>`).join('')}</div>`;
+        const vis = () => { const v = api.visible(t); row.querySelector('.vis').innerHTML = v ? '<span class="chip good">Visible ahora</span>' : '<span class="chip">Oculto</span>'; };
+        row.querySelector('input').onchange = e => { t.fecha = e.target.value; marca(); vis(); };
+        row.querySelectorAll('.seg button').forEach(b => b.onclick = () => { t.estado = b.dataset.e; row.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b)); marca(); vis(); });
+        vis(); box.appendChild(row);
+      });
+    });
+  }
+  function marca(){ cambiado = true; $('#tOk').textContent = ''; $('#tSave').disabled = !token(); if (!token()) $('#tErr').textContent = 'Para guardar los cambios, pon antes la clave de GitHub.'; }
+
+  $('#tSave').onclick = async () => {
+    if (!cambiado || !token()) return;
+    const b = $('#tSave'); b.disabled = true; b.textContent = 'Guardando…'; $('#tErr').textContent = '';
+    try {
+      const body = {message:'Panel del profesor: cambio de temas', content:b64enc(JSON.stringify(datos, null, 2) + '\n'), sha, branch:gh.rama || 'main'};
+      const r = await fetch(ghUrl, {method:'PUT', headers:{Authorization:'Bearer ' + token(), Accept:'application/vnd.github+json', 'Content-Type':'application/json'}, body:JSON.stringify(body)});
+      if (r.status === 409) throw new Error('temas.json ha cambiado mientras tanto. Recarga la página y vuelve a hacer el cambio.');
+      if (!r.ok) throw new Error('No se ha podido guardar (' + r.status + '). Comprueba la clave de GitHub.');
+      const j = await r.json(); sha = j.content.sha; cambiado = false;
+      $('#tOk').textContent = '✔ Guardado. Los alumnos lo verán en 1 o 2 minutos.';
+    } catch(e){ $('#tErr').textContent = e.message; b.disabled = false; }
+    b.textContent = 'Guardar cambios de temas';
+  };
+  addEventListener('beforeunload', e => { if (cambiado){ e.preventDefault(); e.returnValue = ''; } });
+
+  pintaGh(); cargaTemas();
+
+  /* =================== ALUMNOS (Supabase) =================== */
+  const PK = 'rep6_profe';
+  const clave = () => sessionStorage.getItem(PK) || '';
+  async function estado(){
+    const r = await api.rpc('profe_estado', {p_clave:clave()});
+    if (r.error){ sessionStorage.removeItem(PK); $('#pBody').hidden = true; $('#fKey').hidden = false; $('#pErr').textContent = api.msg(r); return; }
+    $('#pErr').textContent = ''; $('#fKey').hidden = true; $('#pBody').hidden = false;
+    $('#cCode').value = r.codigo_clase; $('#cOpen').checked = !!r.registro_abierto;
+    $('#nAl').textContent = r.alumnos.length;
+    const box = $('#aList'); box.innerHTML = r.alumnos.length ? '' : '<div class="empty">Todavía no hay usuarios.</div>';
+    r.alumnos.forEach(a => {
+      const row = document.createElement('div'); row.className = 'trow';
+      row.innerHTML = `<div class="tt"><b>${esc(a.usuario)}</b><small>Creado el ${new Date(a.creado).toLocaleDateString('es-ES')}${a.bloqueado ? ' · <span class="chip warn">bloqueado 15 min</span>' : ''}</small></div>
+        <input class="npin" type="text" inputmode="numeric" maxlength="6" placeholder="Nuevo PIN" aria-label="Nuevo PIN para ${esc(a.usuario)}" style="width:130px; min-height:44px; border-radius:10px; border:2px solid var(--line); background:var(--bg); color:var(--fg); font:600 16px var(--f-body); padding:0 10px">
+        <button class="btn ghost sm" type="button" data-a="pin">Poner PIN</button>
+        <button class="btn ghost sm" type="button" data-a="del">Borrar</button>`;
+      const inp = row.querySelector('.npin'); inp.oninput = () => inp.value = inp.value.replace(/\D/g, '').slice(0, 6);
+      row.querySelector('[data-a=pin]').onclick = async () => {
+        if (!/^\d{6}$/.test(inp.value)) { inp.focus(); return; }
+        const r2 = await api.rpc('profe_restablecer_pin', {p_clave:clave(), p_usuario:a.usuario, p_pin:inp.value});
+        if (r2.ok){ $('#cOk').textContent = `✔ ${a.usuario} ya puede entrar con el PIN ${inp.value}.`; inp.value = ''; estado(); } else $('#pErr').textContent = api.msg(r2);
+      };
+      const del = row.querySelector('[data-a=del]');
+      del.onclick = async () => {
+        if (!del.dataset.seguro){ del.dataset.seguro = 1; del.textContent = '¿Seguro? Pulsa otra vez'; del.classList.add('danger'); setTimeout(() => { delete del.dataset.seguro; del.textContent = 'Borrar'; del.classList.remove('danger'); }, 4000); return; }
+        const r2 = await api.rpc('profe_borrar', {p_clave:clave(), p_usuario:a.usuario});
+        if (r2.ok){ $('#cOk').textContent = `✔ Usuario ${a.usuario} borrado.`; estado(); } else $('#pErr').textContent = api.msg(r2);
+      };
+      box.appendChild(row);
+    });
+  }
+  $('#fKey').addEventListener('submit', e => { e.preventDefault(); sessionStorage.setItem(PK, $('#pKey').value); $('#pKey').value = ''; estado(); });
+  $('#fCfg').addEventListener('submit', async e => {
+    e.preventDefault(); $('#cOk').textContent = '';
+    const r = await api.rpc('profe_config', {p_clave:clave(), p_codigo:$('#cCode').value, p_abierto:$('#cOpen').checked});
+    if (r.ok){ $('#cOk').textContent = '✔ Guardado.'; estado(); } else $('#pErr').textContent = api.msg(r);
+  });
+  $('#fNewKey').addEventListener('submit', async e => {
+    e.preventDefault(); const n = $('#nKey').value;
+    const r = await api.rpc('profe_cambiar_clave', {p_clave:clave(), p_nueva:n});
+    if (r.ok){ sessionStorage.setItem(PK, n); $('#nKey').value = ''; $('#cOk').textContent = '✔ Clave del profesor cambiada.'; } else $('#pErr').textContent = api.msg(r);
+  });
+  if (!api.configurado()) $('#pErr').textContent = api.ERR.SIN_CONFIG;
+  else if (clave()) estado();
+})();
+</script>
+</body>
+</html>
