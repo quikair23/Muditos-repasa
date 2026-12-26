@@ -26,7 +26,7 @@
     <p><b>Auto</b>: aparece a partir de la fecha. <b>Abierto</b>: aparece ya. <b>Cerrado</b>: no aparece aunque haya pasado la fecha.</p>
     <div class="inline" id="ghBox">
       <label class="field"><span>Clave de GitHub (token)</span>
-        <input id="ghToken" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+        <input id="ghToken" type="text" name="gh-token-panel" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="github_pat_…" style="-webkit-text-security:disc">
         <small>Solo hace falta la primera vez en este navegador. Sin ella puedes ver los temas, pero no guardar cambios.</small></label>
       <button class="btn ghost sm" type="button" id="ghSave">Guardar clave</button>
     </div>
@@ -95,7 +95,12 @@
   let datos = null, sha = null, cambiado = false;
 
   function pintaGh(){ const t = !!token(); $('#ghBox').hidden = t; $('#ghOk').hidden = !t; }
-  $('#ghSave').onclick = () => { const v = $('#ghToken').value.trim(); if (!v) return; localStorage.setItem(GHK, v); $('#ghToken').value = ''; pintaGh(); cargaTemas(); };
+  $('#ghSave').onclick = () => {
+    const v = $('#ghToken').value.replace(/\s+/g, '');
+    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(v)){
+      $('#tErr').textContent = 'Eso no parece un token de GitHub: tiene que empezar por "github_pat_". Cópialo otra vez desde GitHub (si ya no se ve, crea uno nuevo).';
+      return; }
+    localStorage.setItem(GHK, v); $('#ghToken').value = ''; pintaGh(); cargaTemas(); };
   $('#ghForget').onclick = () => { localStorage.removeItem(GHK); pintaGh(); cargaTemas(); };
 
   async function cargaTemas(){
@@ -103,7 +108,9 @@
     try {
       if (token()){
         const r = await fetch(`${ghUrl}?ref=${gh.rama || 'main'}&t=${Date.now()}`, {headers:{Authorization:'Bearer ' + token(), Accept:'application/vnd.github+json'}, cache:'no-store'});
-        if (r.status === 401 || r.status === 403) throw new Error('La clave de GitHub no es válida o no tiene permiso sobre el repositorio.');
+        if (r.status === 401) throw new Error('GitHub no reconoce el token (401): está mal copiado, ha caducado o se ha borrado. Pulsa "Olvidar clave" y pega uno nuevo.');
+        if (r.status === 403) throw new Error('El token no tiene permiso (403). En GitHub, edita el token y pon "Contents: Read and write".');
+        if (r.status === 404) throw new Error(`El token no tiene acceso al repositorio ${gh.owner}/${gh.repo} (404). En GitHub, edita el token y en "Repository access" elige ese repositorio.`);
         if (!r.ok) throw new Error('No se ha podido leer temas.json desde GitHub (' + r.status + ').');
         const j = await r.json(); sha = j.sha; datos = JSON.parse(b64dec(j.content));
       } else { datos = await api.cargarTemas(); sha = null; }
@@ -141,7 +148,9 @@
       const body = {message:'Panel del profesor: cambio de temas', content:b64enc(JSON.stringify(datos, null, 2) + '\n'), sha, branch:gh.rama || 'main'};
       const r = await fetch(ghUrl, {method:'PUT', headers:{Authorization:'Bearer ' + token(), Accept:'application/vnd.github+json', 'Content-Type':'application/json'}, body:JSON.stringify(body)});
       if (r.status === 409) throw new Error('temas.json ha cambiado mientras tanto. Recarga la página y vuelve a hacer el cambio.');
-      if (!r.ok) throw new Error('No se ha podido guardar (' + r.status + '). Comprueba la clave de GitHub.');
+      if (r.status === 403 || r.status === 404) throw new Error('El token puede leer pero no escribir (' + r.status + '). En GitHub, edita el token y pon "Contents: Read and write".');
+      if (r.status === 401) throw new Error('GitHub no reconoce el token (401). Pulsa "Olvidar clave" y pega uno nuevo.');
+      if (!r.ok) throw new Error('No se ha podido guardar (' + r.status + ').');
       const j = await r.json(); sha = j.content.sha; cambiado = false;
       $('#tOk').textContent = '✔ Guardado. Los alumnos lo verán en 1 o 2 minutos.';
     } catch(e){ $('#tErr').textContent = e.message; b.disabled = false; }
