@@ -1,6 +1,12 @@
 {
   "motor": 1,
-  "asignaturas": ["Matemáticas", "Lengua", "Ciencias Naturales", "Ciencias Sociales", "Inglés"],
+  "asignaturas": [
+    "Matemáticas",
+    "Lengua",
+    "Ciencias Naturales",
+    "Ciencias Sociales",
+    "Inglés"
+  ],
   "temas": [
     {
       "id": "mat-t3",
@@ -8,7 +14,7 @@
       "tema": 3,
       "titulo": "Fracciones",
       "fecha": "2027-01-08",
-      "estado": "abierto",
+      "estado": "cerrado",
       "version": 1
     }
   ]
