@@ -30,6 +30,7 @@
         <small>Solo hace falta la primera vez en este navegador. Sin ella puedes ver los temas, pero no guardar cambios.</small></label>
       <button class="btn ghost sm" type="button" id="ghSave">Guardar clave</button>
     </div>
+    <p class="ferr" id="ghErr" role="alert"></p>
     <div id="ghOk" hidden class="inline"><span class="chip good">✔ Clave de GitHub guardada en este navegador</span><button class="btn ghost sm" type="button" id="ghForget">Olvidar clave</button></div>
     <div id="tList"><div class="empty">Cargando…</div></div>
     <p class="ferr" id="tErr" role="alert"></p>
@@ -97,9 +98,11 @@
   function pintaGh(){ const t = !!token(); $('#ghBox').hidden = t; $('#ghOk').hidden = !t; }
   $('#ghSave').onclick = () => {
     const v = $('#ghToken').value.replace(/\s+/g, '');
+    if (!v){ $('#ghErr').textContent = 'El recuadro está vacío: pega primero la clave (Ctrl+V).'; return; }
     if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(v)){
-      $('#tErr').textContent = 'Eso no parece un token de GitHub: tiene que empezar por "github_pat_". Cópialo otra vez desde GitHub (si ya no se ve, crea uno nuevo).';
+      $('#ghErr').textContent = `Eso no parece un token de GitHub: tiene que empezar por "github_pat_" y lo pegado empieza por "${esc(v.slice(0, 4))}…" (${v.length} caracteres). Cópialo otra vez desde GitHub con su botón de copiar (si ya no se ve, regenéralo).`;
       return; }
+    $('#ghErr').textContent = '';
     localStorage.setItem(GHK, v); $('#ghToken').value = ''; pintaGh(); cargaTemas(); };
   $('#ghForget').onclick = () => { localStorage.removeItem(GHK); pintaGh(); cargaTemas(); };
 
@@ -114,7 +117,7 @@
         if (!r.ok) throw new Error('No se ha podido leer temas.json desde GitHub (' + r.status + ').');
         const j = await r.json(); sha = j.sha; datos = JSON.parse(b64dec(j.content));
       } else { datos = await api.cargarTemas(); sha = null; }
-    } catch(e){ $('#tErr').textContent = e.message || String(e); $('#tList').innerHTML = ''; return; }
+    } catch(e){ $('#tErr').textContent = e.message || String(e); $('#tList').innerHTML = ''; $('#tErr').scrollIntoView({block:'center'}); return; }
     pintaTemas();
   }
 
