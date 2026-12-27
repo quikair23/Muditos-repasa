@@ -126,6 +126,15 @@
       "fecha": "",
       "estado": "cerrado",
       "version": 1
+    },
+    {
+      "id": "cs-t3",
+      "asignatura": "Ciencias Sociales",
+      "tema": 3,
+      "titulo": "La actividad económica",
+      "fecha": "",
+      "estado": "cerrado",
+      "version": 1
     }
   ]
 }
