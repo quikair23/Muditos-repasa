@@ -5,7 +5,8 @@
    Tipos de pregunta: choice, multi, tf, tflist, classify, match, order,
    fill, num, write, spot (tocar en un esquema: a:'id' o a:['id1','id2']).
    Nota: en el esquema de la separación de poderes, el libro pone «Senado»
-   bajo el poder judicial; aquí no se pregunta quién forma el poder judicial.
+   bajo el poder judicial. Se corrige como en clase: lo forman los jueces y
+   tribunales; su órgano de gobierno lo eligen el Congreso y el Senado.
    ===================================================================== */
 const CONFIG = {
   clave: 'rep6_cs_t2',
@@ -204,7 +205,8 @@ const UNITS = [
     {t:'classify', q:'¿De qué territorio se encarga cada institución?', bins:['Comunidad autónoma','Provincia','Municipio'], items:[['Parlamento autonómico',0],['Tribunal Superior de Justicia',0],['Diputación provincial',1],['Ayuntamiento',2]]},
     {t:'fill', q:'Completa.', text:'El [ayuntamiento] está compuesto por la alcaldesa o el [alcalde] y las concejalas y los concejales.', extra:['presidente','diputado']},
     {t:'match', q:'Une cada poder con su función.', pairs:[['Poder ejecutivo','Ejecuta las leyes'],['Poder legislativo','Elabora y aprueba las leyes'],['Poder judicial','Vigila que se cumplan las leyes']]},
-    {t:'classify', q:'¿A qué poder pertenece?', bins:['Ejecutivo','Legislativo'], items:[['La presidenta o el presidente del Gobierno',0],['Las ministras y los ministros',0],['El Congreso',1],['El Senado',1]]},
+    {t:'classify', q:'¿A qué poder pertenece?', bins:['Ejecutivo','Legislativo','Judicial'], items:[['La presidenta o el presidente del Gobierno',0],['Las ministras y los ministros',0],['El Congreso',1],['El Senado',1],['Los jueces y tribunales',2]]},
+    {t:'fill', q:'Completa.', text:'El poder judicial lo forman los [jueces] y tribunales. Su órgano de gobierno, el Consejo General del Poder Judicial, lo eligen el Congreso y el [Senado].', extra:['ministros','alcaldes']},
     {t:'choice', q:'¿Quién elige al Congreso y al Senado?', a:'La ciudadanía mayor de 18 años', w:['El presidente del Gobierno','Los ministros','Los jueces']},
     {t:'choice', q:'¿Quién elige a las ministras y los ministros?', a:'La presidenta o el presidente del Gobierno', w:['La ciudadanía','Los jueces','Los ayuntamientos']},
     {t:'classify', q:'¿Comunidad uniprovincial o pluriprovincial?', bins:['Uniprovincial','Pluriprovincial'], items:[['Comunidad de Madrid',0],['Región de Murcia',0],['La Rioja',0],['Andalucía',1],['Castilla y León',1],['Galicia',1]]},
@@ -222,7 +224,7 @@ const UNITS = [
     {t:'tf', q:'El Tribunal Superior de Justicia es el máximo órgano de justicia de la comunidad autónoma.', a:true},
     {t:'choice', q:'¿Qué poder elabora y aprueba las leyes?', a:'El poder legislativo', w:['El poder ejecutivo','El poder judicial']},
     {t:'choice', q:'¿Qué poder vigila que se cumplan las leyes?', a:'El poder judicial', w:['El poder ejecutivo','El poder legislativo']},
-    {t:'write', q:'¿Qué poder ejecuta las leyes?', a:['ejecutivo','el ejecutivo','poder ejecutivo','el poder ejecutivo']},
+    {t:'match', q:'Une cada poder con quién lo forma.', pairs:[['Poder ejecutivo','Presidente o presidenta y ministros'],['Poder legislativo','Congreso y Senado'],['Poder judicial','Jueces y tribunales']]},
     {t:'fill', q:'Completa.', text:'El poder legislativo está formado por el [Congreso] y el [Senado].', extra:['Gobierno','Ayuntamiento']},
     {t:'classify', q:'¿Comunidad uniprovincial o pluriprovincial?', bins:['Uniprovincial','Pluriprovincial'], items:[['Cantabria',0],['Principado de Asturias',0],['Cataluña',1],['Aragón',1]]},
     {t:'tf', q:'Una comunidad autónoma con una sola provincia se llama pluriprovincial.', a:false, info:'Se llama uniprovincial.'},
