@@ -100,6 +100,16 @@
       "version": 1
     },
     {
+      "id": "cs-t6",
+      "asignatura": "Ciencias Sociales",
+      "tema": 6,
+      "titulo": "Economía, sociedad y cultura",
+      "orden": 0.5,
+      "fecha": "",
+      "estado": "cerrado",
+      "version": 1
+    },
+    {
       "id": "cs-t1",
       "asignatura": "Ciencias Sociales",
       "tema": 1,
