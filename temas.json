@@ -1,5 +1,5 @@
 {
-  "motor": 1,
+  "motor": 2,
   "asignaturas": [
     "Matemáticas",
     "Lengua",
@@ -9,12 +9,103 @@
   ],
   "temas": [
     {
-      "id": "mat-t3",
+      "id": "mat-t6",
       "asignatura": "Matemáticas",
+      "tema": 6,
+      "titulo": "Sistema métrico decimal",
+      "orden": 4.5,
+      "fecha": "",
+      "estado": "cerrado",
+      "version": 1
+    },
+    {
+      "id": "mat-t5",
+      "asignatura": "Matemáticas",
+      "tema": 5,
+      "titulo": "Fracciones y operaciones",
+      "fecha": "",
+      "estado": "cerrado",
+      "version": 1
+    },
+    {
+      "id": "mat-t7",
+      "asignatura": "Matemáticas",
+      "tema": 7,
+      "titulo": "Proporcionalidad y porcentajes",
+      "fecha": "",
+      "estado": "cerrado",
+      "version": 1
+    },
+    {
+      "id": "mat-t8",
+      "asignatura": "Matemáticas",
+      "tema": 8,
+      "titulo": "Ángulos",
+      "fecha": "",
+      "estado": "cerrado",
+      "version": 1
+    },
+    {
+      "id": "len-t5",
+      "asignatura": "Lengua",
+      "tema": 5,
+      "titulo": "¡Hagamos magia!",
+      "fecha": "",
+      "estado": "cerrado",
+      "version": 1
+    },
+    {
+      "id": "len-t6",
+      "asignatura": "Lengua",
+      "tema": 6,
+      "titulo": "Me siento bien",
+      "fecha": "",
+      "estado": "cerrado",
+      "version": 1
+    },
+    {
+      "id": "len-t7",
+      "asignatura": "Lengua",
+      "tema": 7,
+      "titulo": "Acción por el clima",
+      "fecha": "",
+      "estado": "cerrado",
+      "version": 1
+    },
+    {
+      "id": "len-t8",
+      "asignatura": "Lengua",
+      "tema": 8,
+      "titulo": "Construimos un equipo",
+      "fecha": "",
+      "estado": "cerrado",
+      "version": 1
+    },
+    {
+      "id": "cn-t3",
+      "asignatura": "Ciencias Naturales",
       "tema": 3,
-      "titulo": "Fracciones",
-      "fecha": "2027-01-08",
-      "estado": "abierto",
+      "titulo": "La salud de la relación y de la reproducción",
+      "fecha": "",
+      "estado": "cerrado",
+      "version": 1
+    },
+    {
+      "id": "cn-t4",
+      "asignatura": "Ciencias Naturales",
+      "tema": 4,
+      "titulo": "Los ecosistemas",
+      "fecha": "",
+      "estado": "cerrado",
+      "version": 1
+    },
+    {
+      "id": "cs-t1",
+      "asignatura": "Ciencias Sociales",
+      "tema": 1,
+      "titulo": "El clima y la geografía física de Europa",
+      "fecha": "",
+      "estado": "cerrado",
       "version": 1
     }
   ]

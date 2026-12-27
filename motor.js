@@ -34,6 +34,17 @@ function numOk(v, alts){
   return alts.some(a => { const b = norm(a); if (n === b) return true;
     return re.test(n) && re.test(b) && parseFloat(n.replace(',', '.')) === parseFloat(b.replace(',', '.')); });
 }
+/* Respuestas escritas: sin distinguir mayúsculas, espacios de más ni punto final. Las tildes se perdonan (salvo exact:true) */
+const plain = s => String(s).trim().replace(/\s+/g, ' ').replace(/\.+$/, '').toLowerCase();
+const noTilde = s => s.replace(/ñ/g, '\u0001').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\u0001/g, 'ñ');
+function wordOk(v, alts, exact){
+  if (!String(v).trim()) return false;
+  if (exact) return alts.some(a => String(v).trim().replace(/\s+/g, ' ') === a);
+  const p = noTilde(plain(v));
+  return alts.some(a => noTilde(plain(a)) === p) || numOk(v, alts);
+}
+const wordExact = (v, alts) => alts.some(a => plain(a) === plain(v)) || numOk(v, alts);
+const peso = u => u.peso ?? 1;
 
 /* ---------- Almacenamiento (en este dispositivo + copia en la cuenta del alumno) ---------- */
 const MEM = {};
@@ -93,18 +104,36 @@ const gradeCls = n => n >= 7 ? 'good' : n >= 5 ? 'warn' : 'bad';
 
 /* ---------- Registro de preguntas, exámenes y fichas ---------- */
 const QBYID = {};
-UNITS.forEach(u => { u.label = 'Apartado ' + u.num; u.questions.forEach((q, i) => { q.id = u.id + '-' + i; q._u = u; QBYID[q.id] = q; }); });
+UNITS.forEach(u => { u.label = 'Apartado ' + u.num; u.questions.forEach((q, i) => { q.id = u.id + '-' + i; q._u = u; QBYID[q.id] = q; });
+  (u.exam || []).forEach((q, i) => { q.id = u.id + '-e' + i; q._u = u; QBYID[q.id] = q; }); });
+/* Preguntas para los exámenes: las propias del apartado (exam:[…]) si las tiene; si no, las de práctica */
+const exPool = u => u.exam && u.exam.length ? u.exam : u.questions;
 const MIX = {id:'mezcla', label:'Todo el tema', title:'Mezcla rápida', mix:true, get questions(){ return UNITS.flatMap(u => u.questions); }};
 function seeded(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+/* Exámenes: cada apartado aporta preguntas según su peso (peso 1 por defecto; los apartados
+   secundarios pueden llevar peso:0.4, por ejemplo). Son fijos: siempre salen las mismas preguntas. */
 const EXAMS = (() => {
   const rnd = seeded(2026), sh = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const all = UNITS.flatMap(u => sh(u.questions));
-  const n = Math.min(CONFIG.examenes || 5, Math.floor(all.length / EXAM_SIZE));
-  const ex = Array.from({length:n}, (_, i) => ({id:'examen' + (i + 1), label:'Examen', title:'Examen ' + (i + 1), exam:true, questions:[]}));
-  all.slice(0, n * EXAM_SIZE).forEach((q, k) => ex[k % n].questions.push(q));
-  ex.forEach(e => e.questions = sh(e.questions));
-  return ex;
+  const pesoEx = u => u.sinExamen ? 0 : peso(u);   // sinExamen:true → el apartado no entra en los exámenes
+  const len = UNITS.map(u => u.sinExamen ? 0 : exPool(u).length);
+  const total = len.reduce((a, b) => a + b, 0);
+  const n = Math.min(CONFIG.examenes || 5, Math.floor(total / EXAM_SIZE));
+  const P = UNITS.reduce((s, u) => s + pesoEx(u), 0);
+  const raw = UNITS.map(u => EXAM_SIZE * pesoEx(u) / P);
+  const cupo = raw.map((r, i) => Math.min(Math.floor(r), len[i]));
+  let falta = EXAM_SIZE - cupo.reduce((a, b) => a + b, 0);
+  const orden = raw.map((r, i) => ({i, d: r - Math.floor(r), t: rnd()})).sort((a, b) => b.d - a.d || a.t - b.t);
+  while (falta > 0 && orden.some(o => cupo[o.i] < len[o.i])){
+    for (const o of orden){ if (falta > 0 && cupo[o.i] < len[o.i]){ cupo[o.i]++; falta--; } }
+  }
+  const pools = UNITS.map(u => ({qs: sh(exPool(u)), k: 0}));
+  const take = p => { if (p.k >= p.qs.length){ p.qs = sh(p.qs); p.k = 0; } return p.qs[p.k++]; };
+  return Array.from({length:n}, (_, e) => {
+    const qs = [];
+    UNITS.forEach((u, i) => { for (let c = 0; c < cupo[i]; c++){ let q; do q = take(pools[i]); while (qs.includes(q)); qs.push(q); } });
+    return {id:'examen' + (e + 1), label:'Examen', title:'Examen ' + (e + 1), exam:true, questions: sh(qs)};
+  });
 })();
 const FICHAS = FICHAS_DATA.map((qs, fi) => {
   const f = {id:'ficha' + (fi + 1), label:'Ficha de clase', title:'Ficha ' + (fi + 1), ficha:true, questions:[]};
@@ -112,7 +141,146 @@ const FICHAS = FICHAS_DATA.map((qs, fi) => {
   return f;
 });
 const FALLOS = {id:'fallos', label:'Repaso', title:'Repaso de fallos', virtual:true};
-const findUnit = id => [...UNITS, MIX, ...EXAMS, ...FICHAS].find(u => u.id === id);
+
+/* =====================================================================
+   CÁLCULO MENTAL (todos los temas de Matemáticas, o CONFIG.calculoMental:true)
+   Adaptativo: 8 niveles. Cada serie trae 10 cálculos (8 de su nivel y 2 de
+   repaso de niveles anteriores), cada uno con su barra de tiempo. Con 8 o más
+   aciertos sube de nivel; con menos de 5 baja; si no, se queda. El nivel es
+   común a todos los temas de Mate (clave «rep6_mental», guardada en la cuenta).
+   ===================================================================== */
+const MENTAL_ON = CONFIG.calculoMental ?? CONFIG.asignatura === 'Matemáticas';
+const MENTAL_N = 10, MENTAL_TIME = [15, 20, 25, 30, 20, 25, 30, 30], MKEY = 'rep6_mental';
+const MENTAL_NOMBRES = ['Sumas, restas, multiplicaciones y divisiones básicas','Las cuatro operaciones con dos cifras','Operaciones combinadas sin paréntesis',
+  'Operaciones combinadas con paréntesis','Por 10, 100 y 1 000, y trucos','Decimales','Fracciones','Mezcla de todo'];
+const MENTALU = {id:'mental', label:'Cálculo mental', title:'Serie de cálculo mental', mental:true, questions:[]};
+const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const pickOne = a => a[Math.floor(Math.random() * a.length)];
+const rd = (a, b) => { let v; do v = ri(a, b); while (v % 10 === 0); return v; };   // sin ceros al final (para que el decimal no quede «entero»)
+const gcd = (a, b) => b ? gcd(b, a % b) : a;
+/* Entero v con «dec» cifras decimales → texto: nf(345, 2) = '3,45' · miles con espacio: nf(4700) = '4 700' */
+function nf(v, dec = 0){
+  const s = String(Math.abs(v)).padStart(dec + 1, '0');
+  let ent = dec ? s.slice(0, -dec) : s; const fr = dec ? s.slice(-dec).replace(/0+$/, '') : '';
+  if (ent.length > 3) ent = ent.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return (v < 0 ? '−' : '') + ent + (fr ? ',' + fr : '');
+}
+/* Cada generador devuelve [cálculo, respuesta (o lista de válidas), truco opcional] */
+/* Fracción p/q con su forma simplificada (y entera, si sale) como respuestas válidas */
+const fracAlts = (p, q) => { const g = gcd(p, q), alts = [`${p}/${q}`]; if (g === q) alts.push(String(p / q)); else if (g > 1) alts.push(`${p / g}/${q / g}`); return alts; };
+const JERAR = 'Primero las multiplicaciones y divisiones; después, las sumas y restas.', PAREN = 'Primero lo que está dentro del paréntesis.';
+const MENTAL_GEN = [
+  [ // 1 · Básicas
+    () => { const a = ri(2, 9), b = ri(2, 9); return [`${a} + ${b}`, a + b]; },
+    () => { const a = ri(1, 9) * 10, b = ri(1, 9) * 10; return [`${a} + ${b}`, a + b, 'Suma las decenas: es como sumar unidades y añadir un cero.']; },
+    () => { const a = ri(10, 18), b = ri(2, 9); return [`${a} − ${b}`, a - b]; },
+    () => { const a = ri(3, 9), b = ri(1, a - 1); return [`${a} − ${b}`, a - b]; },
+    () => { const a = ri(2, 9), b = ri(2, 9); return [`${a} × ${b}`, a * b, `Tabla del ${a}.`]; },
+    () => { const b = ri(2, 9), c = ri(2, 9); return [`${b * c} : ${b}`, c, `Piensa en la tabla del ${b}: ${b} × ? = ${b * c}.`]; },
+  ],
+  [ // 2 · Las cuatro operaciones con dos cifras
+    () => { const a = ri(11, 69), b = ri(11, 29); return [`${a} + ${b}`, a + b, 'Suma primero las decenas y luego las unidades.']; },
+    () => { const a = ri(41, 99), b = ri(12, a - 11); return [`${a} − ${b}`, a - b]; },
+    () => { const a = ri(12, 49), b = ri(2, 9), d = Math.floor(a / 10) * 10; return [`${a} × ${b}`, a * b, `Descompón: ${d} × ${b} + ${a - d} × ${b} = ${d * b} + ${(a - d) * b}.`]; },
+    () => { const b = ri(2, 9), c = ri(11, 25); return [`${b * c} : ${b}`, c, `Reparte por partes: ¿cuántas veces cabe ${b} en ${b * c}?`]; },
+    () => { const a = ri(11, 89); return [`100 − ${a}`, 100 - a, 'Piensa cuánto le falta para llegar a 100.']; },
+  ],
+  [ // 3 · Combinadas sin paréntesis
+    () => { const a = ri(2, 20), b = ri(2, 9), c = ri(2, 9); return [`${a} + ${b} × ${c}`, a + b * c, JERAR]; },
+    () => { const a = ri(2, 9), b = ri(2, 9), c = ri(1, Math.min(20, a * b - 1)); return [`${a} × ${b} − ${c}`, a * b - c, JERAR]; },
+    () => { const k = ri(2, 9), c = ri(2, 9), a = ri(k + 1, k + 20); return [`${a} − ${c * k} : ${c}`, a - k, JERAR]; },
+    () => { const k = ri(2, 9), c = ri(2, 9), a = ri(2, 20); return [`${a} + ${c * k} : ${c}`, a + k, JERAR]; },
+    () => { const a = ri(2, 6), b = ri(2, 6), c = ri(2, 6), d = ri(2, 6); return [`${a} × ${b} + ${c} × ${d}`, a * b + c * d, JERAR]; },
+  ],
+  [ // 4 · Combinadas con paréntesis
+    () => { const a = ri(2, 9), b = ri(2, 9), c = ri(2, 6); return [`(${a} + ${b}) × ${c}`, (a + b) * c, PAREN]; },
+    () => { const a = ri(10, 20), b = ri(2, a - 2), c = ri(2, 5); return [`(${a} − ${b}) × ${c}`, (a - b) * c, PAREN]; },
+    () => { const a = ri(2, 6), b = ri(2, 9), c = ri(2, 9); return [`${a} × (${b} + ${c})`, a * (b + c), PAREN]; },
+    () => { const b = ri(1, 5), c = ri(1, 5), k = ri(2, 9); return [`${(b + c) * k} : (${b} + ${c})`, k, PAREN]; },
+    () => { const c = ri(2, 9), k = ri(2, 9), s = c * k, a = ri(1, s - 1); return [`(${a} + ${s - a}) : ${c}`, k, PAREN]; },
+    () => { const a = ri(20, 50), b = ri(2, 9), c = ri(2, 9); return [`${a} − (${b} + ${c})`, a - b - c, PAREN]; },
+  ],
+  [ // 5 · Por 10, 100, 1 000 y trucos
+    () => { const a = ri(12, 99), p = pickOne([10, 100, 1000]); return [`${a} × ${nf(p)}`, a * p, `Por ${nf(p)}: añade ${p === 10 ? 'un cero' : p === 100 ? 'dos ceros' : 'tres ceros'}.`]; },
+    () => { const a = ri(3, 99), p = pickOne([10, 100]); return [`${nf(a * p)} : ${p}`, a, `Entre ${p}: quita ${p === 10 ? 'un cero' : 'dos ceros'}.`]; },
+    () => { const a = ri(12, 98); return [`${a} × 5`, a * 5, 'Truco: multiplica por 10 y divide entre 2.']; },
+    () => { const a = ri(12, 45); return [`${a} × 11`, a * 11, 'Truco: multiplica por 10 y súmale el número otra vez.']; },
+    () => { const a = ri(2, 12) * 4; return [`${a} × 25`, a * 25, 'Truco: por 25 es lo mismo que por 100 y entre 4.']; },
+    () => { const a = ri(16, 249); return [`Doble de ${a}`, 2 * a]; },
+    () => { const a = ri(26, 249) * 2; return [`Mitad de ${a}`, a / 2]; },
+  ],
+  [ // 6 · Decimales
+    () => { const a = rd(11, 49), b = rd(11, 49); return [`${nf(a, 1)} + ${nf(b, 1)}`, nf(a + b, 1)]; },
+    () => { const a = rd(21, 99), b = rd(11, a - 1); return [`${nf(a, 1)} − ${nf(b, 1)}`, nf(a - b, 1)]; },
+    () => { if (Math.random() < .5){ const a = rd(11, 95); return [`10 − ${nf(a, 1)}`, nf(100 - a, 1)]; } const a = rd(5, 95); return [`1 − ${nf(a, 2)}`, nf(100 - a, 2)]; },
+    () => { const d = pickOne([1, 2]), v = d === 1 ? rd(11, 99) : rd(101, 999), p = pickOne([10, 100, 1000]);
+      return [`${nf(v, d)} × ${nf(p)}`, nf(v * p, d), 'Mueve la coma hacia la derecha tantos lugares como ceros.']; },
+    () => { const v = rd(11, 999), p = pickOne([10, 100]); return [`${nf(v, 1)} : ${p}`, nf(v, p === 10 ? 2 : 3), 'Mueve la coma hacia la izquierda tantos lugares como ceros.']; },
+    () => { const a = rd(101, 899), b = rd(11, 59); return [`${nf(a, 2)} + ${nf(b, 1)}`, nf(a + b * 10, 2), 'Suma primero las unidades y luego los decimales.']; },
+  ],
+  [ // 7 · Fracciones
+    () => { const den = pickOne([2, 3, 4, 5, 6, 8, 10]), num = ri(1, den - 1), k = ri(3, 12); return [`${num}/${den} de ${den * k}`, num * k, `Divide entre ${den} y multiplica por ${num}.`]; },
+    () => { const n = ri(2, 7), den = ri(3, 9), num = ri(1, den - 1);
+      return [`${n} × ${num}/${den}`, fracAlts(n * num, den), 'Multiplica el número por el numerador; el denominador no cambia.']; },
+    () => { const den = ri(3, 12), a = ri(1, den - 2), b = ri(1, den - 1 - a); return [`${a}/${den} + ${b}/${den}`, fracAlts(a + b, den), 'Mismo denominador: suma los numeradores.']; },
+    () => { const den = ri(3, 12), a = ri(2, den - 1), b = ri(1, a - 1); return [`${a}/${den} − ${b}/${den}`, fracAlts(a - b, den), 'Mismo denominador: resta los numeradores.']; },
+    () => { const [d1, d2] = pickOne([[2, 4], [2, 6], [3, 6], [2, 8], [4, 8], [2, 10], [5, 10], [3, 9]]), x = ri(1, d1 - 1), y = ri(1, d2 - 1), m = d2 / d1;
+      if (Math.random() < .5 || x * m <= y) return [`${x}/${d1} + ${y}/${d2}`, fracAlts(x * m + y, d2), `Pasa ${x}/${d1} a denominador ${d2}: ${x}/${d1} = ${x * m}/${d2}.`];
+      return [`${x}/${d1} − ${y}/${d2}`, fracAlts(x * m - y, d2), `Pasa ${x}/${d1} a denominador ${d2}: ${x}/${d1} = ${x * m}/${d2}.`]; },
+  ],
+  [ // 8 · Mezcla de todo (con algunos más difíciles)
+    () => { const a = ri(11, 19), b = ri(11, 19); return [`${a} × ${b}`, a * b, `${a} × ${b} = ${a} × 10 + ${a} × ${b - 10} = ${a * 10} + ${a * (b - 10)}.`]; },
+    () => { const a = ri(101, 899); return [`1 000 − ${a}`, 1000 - a, 'Piensa cuánto le falta para llegar a 1 000.']; },
+    () => { const a = ri(3, 9), b = ri(3, 9), c = ri(2, 9), d = ri(2, 9); return [`${a} × ${b} + ${c} × ${d}`, a * b + c * d, JERAR]; },
+    () => { const a = ri(5, 12), b = ri(2, 9), c = ri(6, 12), d = ri(1, c - 2); return [`(${a} + ${b}) × (${c} − ${d})`, (a + b) * (c - d), PAREN]; },
+    () => { const den = ri(3, 9), num = ri(2, den - 1), k = ri(6, 15); return [`${num}/${den} de ${den * k}`, num * k, `${den * k} : ${den} = ${k} → ${k} × ${num} = ${num * k}.`]; },
+    () => pickOne(MENTAL_GEN[ri(2, 6)])(),
+    () => pickOne(MENTAL_GEN[ri(2, 6)])(),
+  ],
+];
+/* Nivel del alumno: se guarda cada serie en «rep6_mental_partidas»; el nivel es el de la última */
+function nivelMental(){
+  const g = (store(MKEY + '_partidas') || []).filter(x => x && x.name === S.name).sort((a, b) => (a.updated || '').localeCompare(b.updated || ''));
+  const n = g.length ? g[g.length - 1].nivelNuevo : 1; return Math.min(8, Math.max(1, n || 1));
+}
+function guardaNivel(nivel, aciertos, nuevo){
+  const all = store(MKEY + '_partidas'), list = Array.isArray(all) ? all : [];
+  list.push({id:newId(), name:S.name, updated:new Date().toISOString(), nivel, aciertos, nivelNuevo:nuevo, done:true});
+  store(MKEY + '_partidas', list.slice(-300)); if (window.REP6API) REP6API.programarSubida(MKEY);
+}
+const siguienteNivel = (nivel, aciertos) => aciertos >= 8 ? Math.min(8, nivel + 1) : aciertos < 5 ? Math.max(1, nivel - 1) : nivel;
+function genMental(nivel){
+  const stamp = Date.now().toString(36);
+  const plan = Array(nivel > 1 ? 8 : 10).fill(nivel - 1).concat(nivel > 1 ? [ri(0, nivel - 2), ri(0, nivel - 2)] : []);
+  let bolsa = [];
+  const qs = plan.map((lv, k) => {
+    let gen;
+    if (lv === nivel - 1){ if (!bolsa.length) bolsa = shuffle(MENTAL_GEN[lv].map((_, i) => i)); gen = MENTAL_GEN[lv][bolsa.pop()]; }
+    else gen = pickOne(MENTAL_GEN[lv]);
+    const [expr, ans, info] = gen();
+    const alts = [].concat(ans).map(a => typeof a === 'number' ? nf(a) : a);
+    const q = {t:'num', q:'Calcula mentalmente.', lines:[`${expr} = [${alts.join('|')}]`], info, time:MENTAL_TIME[lv], lv:lv + 1, gen:true, id:`mental-${stamp}-${k}`, _u:MENTALU};
+    QBYID[q.id] = q; return q;
+  });
+  return shuffle(qs);
+}
+/* Barra de tiempo */
+if (!$('#tbar')) $('#qtext').insertAdjacentHTML('afterend', '<div class="tbar" id="tbar" hidden><i></i></div>');
+const TM = {iv:null, end:0, total:1, left:0, paused:false, q:null};
+const timeFrac = () => Math.max(0, TM.end - Date.now()) / TM.total;
+function stopTimer(){ clearInterval(TM.iv); TM.iv = null; TM.paused = false; }
+function tickTimer(){ const f = timeFrac(); $('#tbar i').style.width = (f * 100) + '%'; $('#tbar').classList.toggle('low', f < .3); if (f <= 0){ stopTimer(); timeUp(); } }
+function startTimer(sec){ stopTimer(); TM.total = sec * 1000; TM.end = Date.now() + TM.total; TM.q = S.q; tickTimer(); TM.iv = setInterval(tickTimer, 100); }
+function pauseTimer(){ if (TM.iv){ TM.left = TM.end - Date.now(); clearInterval(TM.iv); TM.iv = null; TM.paused = true; } }
+function resumeTimer(){ if (TM.paused){ TM.paused = false; TM.end = Date.now() + TM.left; TM.iv = setInterval(tickTimer, 100); } }
+function timeUp(){
+  if (S.mode !== 'mental' || S.dock !== 'answer' || S.q !== TM.q) return;
+  const q = S.q, api = S.api; S.tries = 1; api.check(); const ans = '⏱ ' + api.ans(); api.reveal();
+  S.streak = 0; resolve(q, 0, ans, 0);
+  setDock('next', '⏱ ¡Se acabó el tiempo!', 'La respuesta era: ' + answerHTML(q) + (q.info ? '<br>💡 ' + fx(q.info) : ''), 'ko');
+}
+
+const findUnit = id => [...UNITS, MIX, ...EXAMS, ...FICHAS, MENTALU].find(u => u.id === id);
 
 /* Elegir preguntas de práctica: primero algunas falladas, luego las no vistas, luego las menos repetidas */
 function pickRound(qs, n){
@@ -121,7 +289,18 @@ function pickRound(qs, n){
   g2.sort((a, b) => seen[a.id].n - seen[b.id].n);
   return shuffle([...g1.slice(0, 2), ...g0, ...g1.slice(2), ...g2].slice(0, n));
 }
-const pickMix = () => shuffle(UNITS.flatMap(u => pickRound(u.questions, Math.ceil(ROUND / UNITS.length)))).slice(0, ROUND);
+/* Mezcla: apartados elegidos al azar según su peso, como mucho 2 preguntas de cada uno */
+function pickMix(){
+  const cnt = UNITS.map(() => 0), MAX = Math.max(2, Math.ceil(ROUND / UNITS.length));
+  for (let k = 0; k < ROUND; k++){
+    const pool = UNITS.map((u, i) => i).filter(i => cnt[i] < Math.min(MAX, UNITS[i].questions.length));
+    if (!pool.length) break;
+    const P = pool.reduce((s, i) => s + peso(UNITS[i]), 0); let r = Math.random() * P, j = 0;
+    while (j < pool.length - 1 && r >= peso(UNITS[pool[j]])){ r -= peso(UNITS[pool[j]]); j++; }
+    cnt[pool[j]]++;
+  }
+  return shuffle(UNITS.flatMap((u, i) => cnt[i] ? pickRound(u.questions, cnt[i]) : []));
+}
 
 /* =====================================================================
    TIPOS DE PREGUNTA
@@ -315,6 +494,111 @@ R.num = (q, ctx) => {
   };
 };
 
+/* Escribir la respuesta: {q, a:'palabra'|['palabra','otra válida']}  o  {q, lines:['El … es el [corazón|el corazón].']}
+   exact:true → exige mayúsculas y tildes exactas (para ortografía) */
+const wLines = q => q.lines || ['[' + [].concat(q.a).join('|') + ']'];
+const linesAns = (lines, vals) => lines.map((l, i) => { const st = []; lines.slice(0, i).forEach(x => lineHTML(x, 'answer', st)); return lineHTML(l, 'user', st, vals); }).join('<br>');
+R.write = (q, ctx) => {
+  const lines = wLines(q), alts = [], box = el('div', 'textbox wbox');
+  lines.forEach(line => { const p = el('p', 'nline'); p.innerHTML = lineHTML(line, 'input', alts); box.appendChild(p); });
+  const inputs = [...box.querySelectorAll('.blank')].map((b, k) => {
+    const i = document.createElement('input'); i.type = 'text'; i.className = 'blank winput';
+    i.autocomplete = 'off'; i.spellcheck = false; i.setAttribute('autocapitalize', 'none'); i.setAttribute('autocorrect', 'off');
+    i.setAttribute('aria-label', lines.length > 1 || alts.length > 1 ? 'Respuesta ' + (k + 1) : 'Respuesta');
+    i.style.width = `calc(${Math.max(5, Math.max(...alts[k].map(a => a.length)) + 2)}ch + 22px)`;
+    i.oninput = () => { i.classList.remove('bad'); ctx.change(); };
+    b.replaceWith(i); return i; });
+  ctx.area.appendChild(box);
+  if (matchMedia('(pointer:fine)').matches) setTimeout(() => inputs[0] && inputs[0].focus({preventScroll:true}), 60);
+  ctx.keys(e => { if (e.key !== 'Enter') return false;
+    const empty = inputs.find(i => !i.value.trim() && !i.disabled);
+    if (empty && empty !== document.activeElement){ e.preventDefault(); empty.focus(); return true; }
+    return false; });
+  let last = [], locked = false;
+  return {
+    ready: () => inputs.every(i => i.value.trim() !== ''),
+    check(){ last = inputs.map(i => i.value.trim()); const oks = last.map((v, k) => wordOk(v, alts[k], q.exact));
+      const tildes = last.map((v, k) => oks[k] && !q.exact && !wordExact(v, alts[k]) ? alts[k][0] : null).filter(Boolean);
+      return {score: oks.filter(Boolean).length / inputs.length,
+        note: tildes.length ? `Ojo con las tildes: se escribe «${tildes.join('», «')}».` : ''}; },
+    markWrong(){ inputs.forEach((i, k) => { if (!wordOk(i.value, alts[k], q.exact)){ i.value = ''; i.classList.add('bad'); } });
+      const f = inputs.find(i => !i.value); if (f && matchMedia('(pointer:fine)').matches) f.focus({preventScroll:true}); },
+    reveal(){ locked = true; inputs.forEach((i, k) => { const ok = wordOk(last[k], alts[k], q.exact);
+      const shown = q.exact ? last[k] : alts[k].find(a => noTilde(plain(a)) === noTilde(plain(last[k]))) || (ok ? last[k] : alts[k][0]);
+      const s = el('span', 'blank ' + (ok ? 'good' : 'bad'), ok ? esc(shown) : `<s>${esc(last[k] || '')}</s>${esc(alts[k][0])}`); i.replaceWith(s); }); },
+    lock(){ locked = true; inputs.forEach(i => i.disabled = true); },
+    ans: () => linesAns(lines, last.length ? last : inputs.map(i => i.value.trim())),
+  };
+};
+
+/* Tocar en un dibujo o mapa.
+   {q, svg:'<svg>… <path data-z="ebro" aria-label="Ebro" …/> …</svg>', a:'ebro'}   (a:[…] → hay que marcar varias)
+   o con una imagen: {q, img:'url', w:800, h:600, zones:[['id', x, y, ancho, alto, 'Nombre'], …], a:'id'} */
+function spotSVG(q){
+  if (q.svg) return q.svg;
+  return `<svg viewBox="0 0 ${q.w} ${q.h}" width="${q.w}" role="group"><image href="${esc(q.img)}" width="${q.w}" height="${q.h}"/>` +
+    q.zones.map(([id, x, y, w, h, n]) => `<rect class="hot" data-z="${esc(id)}" aria-label="${esc(n || id)}" x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>`).join('') + '</svg>';
+}
+/* Con count:N (sin a) vale cualquier conjunto de N zonas: «colorea 3/4 de la barra» → tocar 3 de sus 4 partes */
+R.spot = (q, ctx) => {
+  if (q.count) return spotCount(q, ctx);
+  const multi = Array.isArray(q.a), A = [].concat(q.a), box = el('div', 'spot');
+  box.innerHTML = spotSVG(q);
+  const zs = [...box.querySelectorAll('[data-z]')], set = new Set(); let locked = false;
+  const nameOf = id => { const z = zs.find(x => x.dataset.z === id); return z && z.getAttribute('aria-label') || id; };
+  const paint = () => zs.forEach(z => z.classList.toggle('sel', set.has(z.dataset.z)));
+  zs.forEach(z => { z.setAttribute('tabindex', '0'); z.setAttribute('role', 'button');
+    const tap = () => { if (locked || z.classList.contains('off')) return; const id = z.dataset.z;
+      if (multi) set.has(id) ? set.delete(id) : set.add(id); else { set.clear(); set.add(id); }
+      paint(); ctx.change(); };
+    z.addEventListener('click', tap);
+    z.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); e.stopPropagation(); tap(); } }); });
+  ctx.area.appendChild(box);
+  let last = [];
+  return {
+    ready: () => set.size > 0,
+    check(){ last = [...set];
+      if (!multi) return {score: A.includes(last[0]) ? 1 : 0, why: q.why && q.why[last[0]]};
+      const g = last.filter(v => A.includes(v)).length, b = last.length - g;
+      return {score: g === A.length && b === 0 ? 1 : Math.max(0, Math.min(.99, (g - b) / A.length)), why: b ? 'Has marcado alguna que no es.' : 'Te falta alguna por marcar.'}; },
+    markWrong(){ zs.forEach(z => { const id = z.dataset.z; if (set.has(id) && !A.includes(id)){ z.classList.add('bad', 'off'); } });
+      [...set].forEach(id => { if (!A.includes(id)) set.delete(id); }); paint(); },
+    reveal(){ locked = true; zs.forEach(z => { const id = z.dataset.z, ok = A.includes(id), s = last.includes(id);
+      z.classList.remove('sel', 'off', 'bad'); if (ok) z.classList.add(s || !multi ? 'good' : 'miss'); else if (s) z.classList.add('bad'); }); },
+    lock(){ locked = true; },
+    ans: () => (last.length ? last : [...set]).map(id => esc(nameOf(id))).join(' · ') || '—',
+  };
+};
+function spotCount(q, ctx){
+  const N = q.count, box = el('div', 'spot'); box.innerHTML = spotSVG(q);
+  const zs = [...box.querySelectorAll('[data-z]')], set = new Set(); let locked = false, last = [];
+  const paint = () => zs.forEach(z => z.classList.toggle('sel', set.has(z.dataset.z)));
+  zs.forEach(z => { z.setAttribute('tabindex', '0'); z.setAttribute('role', 'button');
+    const tap = () => { if (locked) return; const id = z.dataset.z; set.has(id) ? set.delete(id) : set.add(id); paint(); ctx.change(); };
+    z.addEventListener('click', tap);
+    z.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); e.stopPropagation(); tap(); } }); });
+  ctx.area.appendChild(box);
+  return {
+    ready: () => set.size > 0,
+    check(){ last = [...set]; const ok = set.size === N; return {score: ok ? 1 : 0, why: ok ? '' : `Has marcado ${set.size} ${set.size === 1 ? 'parte' : 'partes'} y tienen que ser ${N}.`}; },
+    markWrong(){},
+    reveal(){ locked = true; const ok = last.length === N;
+      zs.forEach((z, i) => { z.classList.remove('sel', 'good', 'bad', 'miss');
+        if (ok){ if (last.includes(z.dataset.z)) z.classList.add('sel', 'good'); } else if (i < N) z.classList.add('sel', 'miss'); }); },
+    lock(){ locked = true; },
+    ans: () => { const n = (last.length ? last : [...set]).length; return `${n} ${n === 1 ? 'parte marcada' : 'partes marcadas'}`; },
+  };
+}
+function spotAnswer(q){
+  const t = document.createElement('template'); t.innerHTML = spotSVG(q);
+  if (q.count){ [...t.content.querySelectorAll('[data-z]')].slice(0, q.count).forEach(z => z.classList.add('sel', 'good'));
+    return `Marcar ${q.count} partes (por ejemplo, así):<div class="spot mini">${t.innerHTML}</div>`; }
+  const A = [].concat(q.a);
+  const names = A.map(id => { const z = [...t.content.querySelectorAll('[data-z]')].find(x => x.dataset.z === id); return esc(z && z.getAttribute('aria-label') || id); });
+  t.content.querySelectorAll('[data-z]').forEach(z => { if (A.includes(z.dataset.z)) z.classList.add('good'); });
+  return names.join(' · ') + `<div class="spot mini">${t.innerHTML}</div>`;
+}
+
 /* Solución correcta en texto (para el repaso) */
 function answerHTML(q){
   switch (q.t){
@@ -327,6 +611,8 @@ function answerHTML(q){
     case 'order': return q.steps.map(fx).join(' → ');
     case 'fill': return lineHTML(q.text, 'answer');
     case 'num': return q.lines.map(l => lineHTML(l, 'answer')).join('<br>');
+    case 'write': return wLines(q).map(l => lineHTML(l, 'answer')).join('<br>');
+    case 'spot': return spotAnswer(q);
   }
   return '';
 }
@@ -348,11 +634,11 @@ function persist(done = false, extra = {}){
 }
 function newGame(unit, qs, save = true){
   const p = pausedGame(unit.id); if (p) saveGames(loadGames().filter(g => g.id !== p.id));
-  Object.assign(S, {unit, mode:(unit.exam || unit.ficha) ? 'exam' : 'practice', qs, i:0, res:[], xp:0, streak:0, best:0,
+  Object.assign(S, {unit, mode:unit.mental ? 'mental' : (unit.exam || unit.ficha) ? 'exam' : 'practice', qs, i:0, res:[], xp:0, streak:0, best:0,
     gameId: save ? newId() : null, startXP: prof().xp, newBadges:[]});
   show('#s-game'); renderQ();
 }
-function startUnit(u){ newGame(u, (u.exam || u.ficha) ? u.questions.slice() : u.mix ? pickMix() : pickRound(u.questions, ROUND)); }
+function startUnit(u){ if (u.mental){ S.mentalNivel = nivelMental(); return newGame(u, genMental(S.mentalNivel), false); } newGame(u, (u.exam || u.ficha) ? u.questions.slice() : u.mix ? pickMix() : pickRound(u.questions, ROUND)); }
 async function openUnit(u){
   const p = pausedGame(u.id); if (!p) return startUnit(u);
   const r = await ask({title:`Tienes «${u.title}» a medias`, text:`Llevas ${p.i} de ${p.qs.length} preguntas. ¿Sigues donde lo dejaste?`, yes:'Continuar', no:'Empezar de nuevo'});
@@ -378,7 +664,7 @@ function renderQ(){
   updateHud();
   const fh = $('#fhead'); fh.hidden = !S.unit.ficha;
   if (S.unit.ficha) fh.innerHTML = `<b>${esc(S.unit.title)}</b> · Nombre: <b>${esc(S.name)}</b> · Fecha: <b>${new Date().toLocaleDateString('es-ES')}</b>`;
-  $('#qtag').textContent = S.unit.exam || S.unit.ficha ? `${S.unit.title} · ${q._u.title}` : `${q._u.label} · ${q._u.title}`;
+  $('#qtag').textContent = S.unit.mental ? `Cálculo mental · Nivel ${S.mentalNivel} de 8` + (q.lv < S.mentalNivel ? ` · repaso del nivel ${q.lv}` : '') : S.unit.exam || S.unit.ficha ? `${S.unit.title} · ${q._u.title}` : `${q._u.label} · ${q._u.title}`;
   $('#qtext').innerHTML = fx(q.q);
   $('#qpaper').hidden = !q.paper;
   $('#qvis').innerHTML = q.vis || '';
@@ -387,13 +673,15 @@ function renderQ(){
   S.api = R[q.t](q, {area, change: dockState, keys: f => S.keyHandler = f});
   setDock('answer');
   window.scrollTo(0, 0);
+  $('#tbar').hidden = !S.unit.mental;
+  if (S.unit.mental) startTimer(q.time || 15); else stopTimer();
 }
 const hintOf = q => q.hint || q._u.hint;
 function setDock(state, title = '', text = '', kind = ''){
   S.dock = state;
   const fb = $('#fb'); fb.hidden = !title; fb.className = 'fb ' + kind;
   $('#fbTitle').innerHTML = title; $('#fbText').innerHTML = text; $('#fbText').hidden = !text;
-  $('#btnHint').hidden = !(state === 'answer' && S.mode !== 'exam' && hintOf(S.q) && !S.hint && S.tries === 0);
+  $('#btnHint').hidden = !(state === 'answer' && S.mode === 'practice' && hintOf(S.q) && !S.hint && S.tries === 0);
   $('#btnMain').textContent = state === 'answer' ? (S.mode === 'exam' ? 'Responder' : 'Comprobar') : state === 'retry' ? 'Reintentar' : (S.i < S.qs.length ? 'Siguiente' : 'Ver resultado');
   dockState();
 }
@@ -403,20 +691,34 @@ $('#btnMain').onclick = () => { if (S.dock === 'answer') check(); else if (S.doc
 document.addEventListener('keydown', e => {
   if (!$('#s-game').classList.contains('active') || !$('#modal').hidden) return;
   if (S.dock === 'answer' && S.keyHandler && S.keyHandler(e)) return;
-  if (e.key === 'Enter' && !$('#btnMain').disabled && document.activeElement?.tagName !== 'BUTTON'){ e.preventDefault(); $('#btnMain').click(); }
+  const ae = document.activeElement;   // Enter = botón principal (también si el foco está en una tecla del teclado de la pantalla)
+  if (e.key === 'Enter' && !$('#btnMain').disabled && (!ae || ae.tagName !== 'BUTTON' || ae.closest('.keypad'))){ e.preventDefault(); $('#btnMain').click(); }
 });
 
 function check(){
   const q = S.q, api = S.api; S.tries++;
   const r = api.check(), ans = api.ans();
   if (S.mode === 'exam'){ api.lock(); resolve(q, r.score, ans); return next(); }
+  if (S.mode === 'mental'){   // un solo intento; rápido (más de media barra) = +5
+    const fast = timeFrac() > .5; stopTimer(); api.reveal();
+    if (r.score === 1){
+      S.streak++; const mult = S.streak >= 5 ? 3 : S.streak >= 3 ? 2 : 1, gain = (10 + (fast ? 5 : 0)) * mult;
+      resolve(q, 1, ans, gain);
+      setDock('next', `¡Correcto! +${gain} XP` + (fast ? '<span class="mult">⚡ rápido</span>' : '') + (mult > 1 ? `<span class="mult">racha x${mult}</span>` : ''), '', 'ok');
+      setTimeout(() => { if (S.q === q && S.dock === 'next' && $('#s-game').classList.contains('active') && $('#modal').hidden) next(); }, 1100);
+    } else {
+      S.streak = 0; resolve(q, 0, ans, 0);
+      setDock('next', 'No es correcto', 'La respuesta era: ' + answerHTML(q) + (q.info ? '<br>💡 ' + fx(q.info) : ''), 'ko');
+    }
+    return;
+  }
   if (r.score === 1){
     api.reveal();
     let gain = S.tries === 1 ? 10 : 5, mult = 1;
     if (S.tries === 1){ S.streak++; mult = S.streak >= 5 ? 3 : S.streak >= 3 ? 2 : 1; gain *= mult; } else S.streak = 0;
     if (S.hint) gain = Math.max(2, gain - 5);
     resolve(q, 1, S.tries === 1 ? ans : S.firstAns, gain);
-    setDock('next', `¡Correcto! +${gain} XP` + (mult > 1 ? `<span class="mult">racha x${mult}</span>` : ''), q.info ? fx(q.info) : '', 'ok');
+    setDock('next', `¡Correcto! +${gain} XP` + (mult > 1 ? `<span class="mult">racha x${mult}</span>` : ''), [r.note ? esc(r.note) : '', q.info ? fx(q.info) : ''].filter(Boolean).join('<br>'), 'ok');
   } else if (S.tries === 1){
     S.streak = 0; S.firstAns = ans; updateHud();
     api.markWrong();
@@ -434,7 +736,8 @@ function resolve(q, score, ans, gain = 0){
   S.res.push({id:q.id, score, tries:S.tries, hint:S.hint, ans, xp:gain});
   S.xp += gain;
   const p = prof(), before = levelOf(p.xp).L; p.xp += gain;
-  const s = p.seen[q.id] || {n:0}; s.n++; s.ok = score === 1 && S.tries === 1; p.seen[q.id] = s; saveProf(p);
+  if (!q.gen){ const s = p.seen[q.id] || {n:0}; s.n++; s.ok = score === 1 && S.tries === 1; p.seen[q.id] = s; }
+  saveProf(p);
   const lv = levelOf(p.xp); if (lv.L > before) toast(`⬆️ Subes a nivel ${lv.L}: ${lv.name}`);
   if (S.streak >= 5) award('racha5'); if (S.streak >= 10) award('racha10');
   S.i++; $('#bar').style.width = (S.i / S.qs.length * 100) + '%';
@@ -444,13 +747,15 @@ function next(){ if (S.i >= S.qs.length) finish(); else renderQ(); }
 
 $('#btnHome').onclick = async () => {
   if (S.i === 0 && S.dock === 'answer' && S.tries === 0) return showMenu();
-  const saved = !!S.gameId;
-  const r = await ask({title:'¿Salir de la partida?', text: saved ? 'Se guarda lo que llevas. Puedes seguir otro día desde el menú o desde «Partidas».' : 'Este repaso de fallos no se guarda.', yes:'Salir', no:'Seguir jugando'});
-  if (r) showMenu();
+  const saved = !!S.gameId; pauseTimer();
+  const r = await ask({title:'¿Salir de la partida?', text: saved ? 'Se guarda lo que llevas. Puedes seguir otro día desde el menú o desde «Partidas».'
+    : S.unit.mental ? 'Esta serie no se guarda. Puedes empezar otra cuando quieras.' : 'Este repaso de fallos no se guarda.', yes:'Salir', no:'Seguir jugando'});
+  if (r) showMenu(); else resumeTimer();
 };
 
 /* ---------- Resultado ---------- */
 function finish(){
+  stopTimer();
   const n = S.res.length, sum = S.res.reduce((a, r) => a + r.score, 0);
   const first = S.res.filter(r => r.score === 1 && r.tries === 1).length;
   const nota = S.mode === 'exam' ? Math.round(sum / n * 100) / 10 : null;
@@ -458,7 +763,16 @@ function finish(){
   if (!S.unit.virtual){
     const v = S.mode === 'exam' ? nota : first, b = p.best[S.unit.id];
     if (b == null || v > b) p.best[S.unit.id] = v;
-    if (!S.unit.exam && !S.unit.ficha && !S.unit.mix) p.done[S.unit.id] = true;
+    if (!S.unit.exam && !S.unit.ficha && !S.unit.mix && !S.unit.mental) p.done[S.unit.id] = true;
+  }
+  S.mentalMsg = '';
+  if (S.unit.mental){   // cálculo mental: sube, se queda o baja de nivel
+    const niv = S.mentalNivel || 1, nuevo = siguienteNivel(niv, first);
+    p.best['mental-n' + niv] = Math.max(p.best['mental-n' + niv] || 0, first);
+    guardaNivel(niv, first, nuevo);
+    S.mentalMsg = nuevo > niv ? `🚀 <b>¡Subes al nivel ${nuevo}!</b> ${esc(MENTAL_NOMBRES[nuevo - 1])}.`
+      : nuevo < niv ? `💪 <b>Bajas al nivel ${nuevo}</b> para reforzar. ¡Con 8 aciertos volverás a subir!`
+      : `Sigues en el <b>nivel ${niv}</b>. Con 8 aciertos o más subirás al siguiente.`;
   }
   saveProf(p);
   if (S.mode === 'practice' && n >= ROUND && first === n) award('perfecta');
@@ -483,9 +797,10 @@ function showSummary({n, sum, first, nota}){
   $('#sumTitle').textContent = S.unit.title;
   const big = S.mode === 'exam'
     ? `<div class="bigscore"><b>${fmtN(nota)}</b><span>de nota · ${fmtN(sum)} de ${n} puntos</span></div>`
-    : `<div class="bigscore"><b>${first}/${n}</b><span>a la primera</span></div>`;
+    : `<div class="bigscore"><b>${first}/${n}</b><span>${S.unit.mental ? 'aciertos' : 'a la primera'}</span></div>`;
   const tips = [];
-  if (weak.length && (S.unit.exam || S.unit.ficha || S.unit.mix || S.unit.virtual)) tips.push(`Te conviene repasar: <b>${weak.map(u => esc(u.title)).join(', ')}</b>.`);
+  if (S.unit.mental && S.mentalMsg) tips.push(S.mentalMsg);
+  else if (weak.length && (S.unit.exam || S.unit.ficha || S.unit.mix || S.unit.virtual)) tips.push(`Te conviene repasar: <b>${weak.map(u => esc(u.title)).join(', ')}</b>.`);
   else if (S.mode === 'practice' && first < n - 1) tips.push('Haz otra ronda de este apartado: saldrán preguntas nuevas y alguna de las que has fallado.');
   const hints = S.res.filter(r => r.hint).length;
   const nb = S.newBadges.map(id => BADGES.find(b => b.id === id)).filter(Boolean);
@@ -513,7 +828,7 @@ function showSummary({n, sum, first, nota}){
       : `<div class="empty">Sin fallos. 👏</div>`}`;
   const btns = $('#sumBtns');
   const add = (txt, cls, fn) => { const b = el('button', 'btn ' + cls, txt); b.type = 'button'; b.onclick = fn; btns.appendChild(b); };
-  if (!S.unit.virtual) add(S.mode === 'exam' ? 'Repetir' : 'Otra ronda', '', () => startUnit(S.unit));
+  if (!S.unit.virtual) add(S.mode === 'exam' ? 'Repetir' : S.unit.mental ? 'Otra serie' : 'Otra ronda', '', () => startUnit(S.unit));
   if (fails.length) add('Repasar los fallos', S.unit.virtual ? '' : 'ghost', () => newGame(FALLOS, shuffle(fails.map(r => QBYID[r.id]).filter(Boolean)), false));
   add('Volver al menú', 'ghost', showMenu);
   show('#s-summary');
@@ -538,7 +853,7 @@ $('#heroMark').innerHTML = fx(CONFIG.hero);
 $('#startEyebrow').textContent = `${CONFIG.asignatura} · ${CONFIG.curso} · Tema ${CONFIG.tema}`;
 $('#startTitle').textContent = CONFIG.titulo;
 $('#startSub').textContent = CONFIG.sub;
-$('#startFacts').innerHTML = [`${UNITS.length} apartados`, `${Object.keys(QBYID).length} ejercicios`, `${EXAMS.length} exámenes`, FICHAS.length ? `${FICHAS.length} ${FICHAS.length === 1 ? 'ficha' : 'fichas'}` : '']
+$('#startFacts').innerHTML = [`${UNITS.length} apartados`, `${Object.keys(QBYID).length} ejercicios`, `${EXAMS.length} exámenes`, MENTAL_ON ? 'Cálculo mental' : '', FICHAS.length ? `${FICHAS.length} ${FICHAS.length === 1 ? 'ficha' : 'fichas'}` : '']
   .filter(Boolean).map(t => `<span class="chip">${t}</span>`).join('');
 document.title = `${CONFIG.titulo} · ${CONFIG.asignatura} 6º`;
 
@@ -551,11 +866,14 @@ $('#btnHistStart').onclick = () => showHistory(S.name);
 $('#btnHistBack').onclick = () => showMenu();
 
 function unitCard(u){
-  const p = prof(), paused = pausedGame(u.id), c = el('button', 'ucard' + (u.mix ? ' mix' : '')); c.type = 'button';
+  const p = prof(), paused = pausedGame(u.id), c = el('button', 'ucard' + (u.mix || u.mental ? ' mix' : '')); c.type = 'button';
   let meta, extra = '';
   if (u.exam || u.ficha){ const b = p.best[u.id]; meta = `${u.questions.length} preguntas · nota sobre 10`;
     if (b != null) extra = `<span class="chip ${gradeCls(b)}">Mejor nota: ${fmtN(b)}</span>`; }
   else if (u.mix){ meta = `${ROUND} preguntas al azar de todos los apartados`; }
+  else if (u.mental){ const niv = nivelMental(), b = p.best['mental-n' + niv];
+    meta = `Nivel ${niv} de 8: ${MENTAL_NOMBRES[niv - 1]}. Con 8 aciertos de ${MENTAL_N} subes de nivel.`;
+    extra = `<div class="seen"><div class="meter"><i style="width:${niv / 8 * 100}%"></i></div><small>Nivel ${niv} de 8${b != null ? ` · récord en este nivel: ${b}/${MENTAL_N}` : ''}</small></div>`; }
   else { const seen = u.questions.filter(q => p.seen[q.id]).length;
     meta = `Rondas de ${ROUND} preguntas al azar`;
     extra = `<div class="seen"><div class="meter"><i style="width:${seen / u.questions.length * 100}%"></i></div><small>Has visto ${seen} de ${u.questions.length}${p.best[u.id] != null ? ` · récord ${p.best[u.id]}/${ROUND}` : ''}</small></div>`; }
@@ -565,6 +883,7 @@ function unitCard(u){
   return c;
 }
 function showMenu(){
+  stopTimer();
   const p = prof(), lv = levelOf(p.xp);
   $('#hello').textContent = `Hola, ${S.name}`;
   const body = $('#menuBody'); body.innerHTML = '';
@@ -578,6 +897,7 @@ function showMenu(){
   const sec = (title, sub, cards) => { const s = el('section', 'sec'); s.innerHTML = `<div class="sec-head"><h3>${title}</h3><p>${sub}</p></div>`;
     const g = el('div', 'grid'); cards.forEach(c => g.appendChild(c)); s.appendChild(g); body.appendChild(s); };
   sec('Practicar', 'Con pistas y explicación. Cada ronda cambia las preguntas.', [...UNITS.map(unitCard), unitCard(MIX)]);
+  if (MENTAL_ON) sec('Cálculo mental', 'Empieza por lo básico y sube de nivel según aciertas. ¡Contesta antes de que se acabe la barra!', [unitCard(MENTALU)]);
   if (EXAMS.length) sec('Exámenes', `${EXAM_SIZE} preguntas de todo el tema, sin pistas. Ves la corrección al final.`, EXAMS.map(unitCard));
   if (FICHAS.length) sec('Fichas de clase', 'Como las del cole, con nota.', FICHAS.map(unitCard));
   show('#s-menu');

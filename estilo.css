@@ -59,6 +59,17 @@ h1,h2,h3{font-family:var(--f-display); text-wrap:balance; margin:0; line-height:
 .fig{max-width:100%; height:auto}
 .fig .f-on{fill:var(--fig-on)} .fig .f-off{fill:var(--fig-off)}
 .fig rect,.fig path,.fig circle{stroke:var(--fig-line); stroke-width:2}
+/* Cubos en perspectiva y zonas de colores */
+.fig polygon{stroke:var(--fig-line); stroke-width:1.5; stroke-linejoin:round}
+.fig .sh-r{fill:#000; fill-opacity:.16} .fig .sh-l{fill:#000; fill-opacity:.34}
+.fig .k1{fill:#f0905f} .fig .k2{fill:#5aa9e6} .fig .k3{fill:#f6d365} .fig .k4{fill:#7cc47f}
+.fig ellipse{stroke:var(--fig-line); stroke-width:2}
+.fig .k0{fill:#3b3b3b} .fig .k5{fill:#b39ddb} .fig .k6{fill:#ef8a8a}
+/* Esquemas (anatomía…): adornos que no se tocan y nervios dibujados como líneas */
+.fig .deco{fill:none; stroke:var(--fig-line); stroke-width:2; pointer-events:none}
+.fig .nv{fill:none; stroke:#9575cd; stroke-width:8; stroke-linecap:round}
+.spot .fig .nv{pointer-events:stroke}
+.fig text{fill:var(--fg); font:600 16px var(--f-body)}
 
 /* ---------- INICIO ---------- */
 #s-start .wrap{padding-block:28px 40px; display:flex; flex-direction:column; gap:28px; min-height:100vh; min-height:100dvh; justify-content:center}
@@ -202,6 +213,65 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
 .key:active{transform:translateY(2px); box-shadow:none}
 .key.w2{grid-column:span 2}
 .key.fn{background:var(--surface2); font-size:16px}
+
+/* Barra de tiempo (cálculo mental) */
+.tbar{height:12px; border-radius:99px; background:var(--surface2); overflow:hidden}
+.tbar i{display:block; height:100%; width:100%; border-radius:99px; background:var(--good); transition:width .1s linear, background .3s}
+.tbar.low i{background:var(--bad)}
+
+/* Escribir la respuesta */
+.winput{font:inherit; font-weight:700; color:var(--fg); text-align:center; border-style:solid; max-width:100%; outline:none}
+.winput:focus{border-color:var(--accent); background:var(--accent-soft)}
+.winput.bad{border-color:var(--bad)}
+span.blank.good, span.blank.bad{border-style:solid}
+
+/* Tocar en un dibujo o mapa */
+.spot{display:flex; justify-content:center}
+.spot svg{max-width:100%; height:auto; overflow:visible}
+.spot [data-z]{cursor:pointer; outline:none; transition:fill .15s, stroke .15s}
+.spot text{fill:var(--fg); font:600 22px var(--f-body); pointer-events:none}
+.spot text.emo{font-size:46px} .spot text.lbl{font-size:17px; fill:var(--muted)}
+.spot g[data-z] > rect{fill:var(--surface); stroke:var(--line); stroke-width:2}
+.spot g[data-z]:hover > rect, .spot g[data-z]:focus-visible > rect{stroke:var(--accent)}
+.spot :is(path,rect,circle,polygon,ellipse)[data-z]:hover, .spot :is(path,rect,circle,polygon,ellipse)[data-z]:focus-visible{stroke:var(--accent); stroke-width:4}
+.spot g[data-z].sel > rect{fill:var(--accent-soft); stroke:var(--accent); stroke-width:4}
+.spot g[data-z].good > rect{fill:var(--good-soft); stroke:var(--good); stroke-width:4}
+.spot g[data-z].bad > rect{fill:var(--bad-soft); stroke:var(--bad); stroke-width:4}
+.spot g[data-z].miss > rect{stroke:var(--good); stroke-width:4; stroke-dasharray:8 5}
+.spot :is(path,rect,circle,polygon,ellipse)[data-z].sel{stroke:var(--accent)!important; stroke-width:7!important}
+.spot :is(path,rect,circle,polygon,ellipse)[data-z].good{stroke:var(--good)!important; stroke-width:7!important}
+.spot :is(path,rect,circle,polygon,ellipse)[data-z].bad{stroke:var(--bad)!important; stroke-width:7!important}
+.spot :is(path,rect,circle,polygon,ellipse)[data-z].miss{stroke:var(--good)!important; stroke-width:6!important; stroke-dasharray:10 6}
+.spot .urow{display:flex; flex-wrap:wrap; gap:8px; justify-content:center}
+.spot .urow [data-z]{min-width:66px; min-height:54px; padding:0 12px; display:inline-flex; align-items:center; justify-content:center; border:2px solid var(--line); border-radius:12px; background:var(--surface); font-weight:700; font-size:20px; user-select:none}
+.spot .urow [data-z]:hover, .spot .urow [data-z]:focus-visible{border-color:var(--accent)}
+.spot .urow [data-z].sel{border-color:var(--accent); background:var(--accent-soft)}
+.spot .urow [data-z].off{opacity:.55}
+.spot.mini .urow{justify-content:flex-start; gap:4px} .spot.mini .urow [data-z]{min-width:44px; min-height:36px; font-size:15px; padding:0 8px}
+/* Figuras para colorear tocando sus partes (clase «pintar») y recta numérica */
+.spot .pintar :is(path,rect,circle,polygon)[data-z].sel{fill:var(--fig-on)!important; stroke:var(--fig-line)!important; stroke-width:2!important}
+.spot .pintar :is(path,rect,circle,polygon)[data-z].good{stroke:var(--good)!important; stroke-width:4!important}
+.spot .pintar :is(path,rect,circle,polygon)[data-z].miss{stroke:var(--good)!important; stroke-width:3!important; stroke-dasharray:6 4}
+.fig .rl{stroke:var(--fig-line); stroke-width:3} .fig .rt{stroke:var(--fig-line); stroke-width:2}
+.fig .rp{fill:var(--surface); stroke:var(--fig-line); stroke-width:2} .fig .rm{fill:var(--fig-on); stroke:var(--fig-line); stroke-width:2}
+.spot .rp[data-z].sel{fill:var(--accent)!important}
+/* Frases: tocar palabras (AY.frase) o huecos para poner un signo (AY.huecos) */
+.spot .frase{margin:0; width:100%; text-align:center; font-size:clamp(19px,2.6vw,22px); line-height:2.5; background:var(--surface); border:1px solid var(--line); border-radius:var(--r); padding:10px 16px}
+.spot .frase span[data-z]:not(.gap){padding:3px 5px; border-radius:8px; border:2px solid transparent}
+.spot .frase span[data-z]:not(.gap):hover{border-color:var(--line)}
+.spot .frase span[data-z].sel{background:var(--accent-soft); border-color:var(--accent)}
+.spot .gap{display:inline-block; min-width:22px; height:32px; margin-left:-2px; vertical-align:middle; border-radius:7px; border:2px dashed var(--line); text-align:center; font-weight:800; line-height:28px}
+.spot .gap:hover{border-color:var(--accent)}
+.spot .gap.sel{border-style:solid; border-color:var(--accent); color:var(--accent)}
+.spot .gap:is(.sel,.good,.bad,.miss)::after{content:attr(data-s)}
+.spot.mini .frase{font-size:17px; text-align:left}
+.spot .hot{fill:transparent; stroke:transparent}
+.spot .hot.sel{fill:var(--accent); fill-opacity:.3} .spot .hot.good{fill:var(--good); fill-opacity:.3} .spot .hot.bad{fill:var(--bad); fill-opacity:.3}
+.spot [data-z].off{pointer-events:none}
+.spot g[data-z].off{opacity:.55}
+.spot.mini{justify-content:flex-start; margin-top:8px}
+.spot.mini svg{width:min(100%,360px)}
+.spot.mini [data-z]{cursor:default}
 
 /* Dock inferior */
 .dock{position:sticky; bottom:0; z-index:15; background:var(--bg); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom,0px)}

@@ -62,6 +62,7 @@
   </div>
 
   <p class="fnote privacy">Solo se guarda tu usuario, tu PIN (cifrado) y tus puntos del juego. No se guarda tu nombre ni ningún otro dato.</p>
+  <p class="fnote privacy"><a href="profe.html">Área del profesor</a></p>
 </main>
 
 <!-- ============ TEMAS ============ -->
@@ -156,7 +157,7 @@
     const orden = lista.asignaturas || [...new Set(temas.map(t => t.asignatura))];
     box.innerHTML = '';
     orden.forEach(a => {
-      const ts = temas.filter(t => t.asignatura === a).sort((x, y) => (x.tema || 0) - (y.tema || 0)); if (!ts.length) return;
+      const ts = temas.filter(t => t.asignatura === a).sort((x, y) => (x.orden ?? x.tema ?? 0) - (y.orden ?? y.tema ?? 0));   // «orden» (opcional) cambia el orden en que se dan if (!ts.length) return;
       const sec = document.createElement('section'); sec.className = 'sec';
       sec.innerHTML = `<div class="sec-head"><h3>${esc(a)}</h3><p>${ts.length} ${ts.length === 1 ? 'tema' : 'temas'}</p></div><div class="grid">${ts.map(t =>
         `<a class="ucard" href="juego.html?t=${encodeURIComponent(t.id)}"><span class="eyebrow">Tema ${esc(t.tema ?? '')}</span><span class="ctitle">${esc(t.titulo)}</span><span class="cmeta">Practicar, exámenes y fichas</span></a>`).join('')}</div>`;
