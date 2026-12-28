@@ -143,13 +143,13 @@ const FICHAS = FICHAS_DATA.map((qs, fi) => {
 const FALLOS = {id:'fallos', label:'Repaso', title:'Repaso de fallos', virtual:true};
 
 /* =====================================================================
-   CÁLCULO MENTAL (todos los temas de Matemáticas, o CONFIG.calculoMental:true)
+   CÁLCULO MENTAL (solo en el tema que lleva CONFIG.calculoMental:true: «mat-mental»)
    Adaptativo: 8 niveles. Cada serie trae 10 cálculos (8 de su nivel y 2 de
    repaso de niveles anteriores), cada uno con su barra de tiempo. Con 8 o más
    aciertos sube de nivel; con menos de 5 baja; si no, se queda. El nivel es
    común a todos los temas de Mate (clave «rep6_mental», guardada en la cuenta).
    ===================================================================== */
-const MENTAL_ON = CONFIG.calculoMental ?? CONFIG.asignatura === 'Matemáticas';
+const MENTAL_ON = CONFIG.calculoMental === true;
 const MENTAL_N = 10, MENTAL_TIME = [15, 20, 25, 30, 20, 25, 30, 30], MKEY = 'rep6_mental';
 const MENTAL_NOMBRES = ['Sumas, restas, multiplicaciones y divisiones básicas','Las cuatro operaciones con dos cifras','Operaciones combinadas sin paréntesis',
   'Operaciones combinadas con paréntesis','Por 10, 100 y 1 000, y trucos','Decimales','Fracciones','Mezcla de todo'];
@@ -778,7 +778,7 @@ function finish(){
   if (S.mode === 'practice' && n >= ROUND && first === n) award('perfecta');
   if (S.unit.exam && nota >= 9) award('examen9');
   const p2 = prof();
-  if (UNITS.every(u => p2.done[u.id])) award('todos');
+  if (UNITS.length && UNITS.every(u => p2.done[u.id])) award('todos');
   if (UNITS.some(u => u.questions.every(q => p2.seen[q.id]))) award('completo');
   persist(true, {nota, first});
   $('#bar').style.width = '100%';
@@ -850,10 +850,11 @@ function reviewCard(r, k){
    PANTALLAS: inicio, menú, partidas, detalle
    ===================================================================== */
 $('#heroMark').innerHTML = fx(CONFIG.hero);
-$('#startEyebrow').textContent = `${CONFIG.asignatura} · ${CONFIG.curso} · Tema ${CONFIG.tema}`;
+$('#startEyebrow').textContent = `${CONFIG.asignatura} · ${CONFIG.curso}` + (CONFIG.tema != null ? ` · Tema ${CONFIG.tema}` : '');
 $('#startTitle').textContent = CONFIG.titulo;
 $('#startSub').textContent = CONFIG.sub;
-$('#startFacts').innerHTML = [`${UNITS.length} apartados`, `${Object.keys(QBYID).length} ejercicios`, `${EXAMS.length} exámenes`, MENTAL_ON ? 'Cálculo mental' : '', FICHAS.length ? `${FICHAS.length} ${FICHAS.length === 1 ? 'ficha' : 'fichas'}` : '']
+$('#startFacts').innerHTML = [UNITS.length ? `${UNITS.length} apartados` : '', UNITS.length ? `${Object.keys(QBYID).length} ejercicios` : '', EXAMS.length ? `${EXAMS.length} exámenes` : '',
+  MENTAL_ON ? '8 niveles · series con tiempo' : '', FICHAS.length ? `${FICHAS.length} ${FICHAS.length === 1 ? 'ficha' : 'fichas'}` : '']
   .filter(Boolean).map(t => `<span class="chip">${t}</span>`).join('');
 document.title = `${CONFIG.titulo} · ${CONFIG.asignatura} 6º`;
 
@@ -896,8 +897,8 @@ function showMenu(){
   body.appendChild(lvl);
   const sec = (title, sub, cards) => { const s = el('section', 'sec'); s.innerHTML = `<div class="sec-head"><h3>${title}</h3><p>${sub}</p></div>`;
     const g = el('div', 'grid'); cards.forEach(c => g.appendChild(c)); s.appendChild(g); body.appendChild(s); };
-  sec('Practicar', 'Con pistas y explicación. Cada ronda cambia las preguntas.', [...UNITS.map(unitCard), unitCard(MIX)]);
-  if (MENTAL_ON) sec('Cálculo mental', 'Empieza por lo básico y sube de nivel según aciertas. ¡Contesta antes de que se acabe la barra!', [unitCard(MENTALU)]);
+  if (UNITS.length) sec('Practicar', 'Con pistas y explicación. Cada ronda cambia las preguntas.', [...UNITS.map(unitCard), unitCard(MIX)]);
+  if (MENTAL_ON) sec('Cálculo mental', 'Juega cuando quieras: tu nivel se guarda. Con 8 aciertos de 10 subes de nivel. ¡Contesta antes de que se acabe la barra!', [unitCard(MENTALU)]);
   if (EXAMS.length) sec('Exámenes', `${EXAM_SIZE} preguntas de todo el tema, sin pistas. Ves la corrección al final.`, EXAMS.map(unitCard));
   if (FICHAS.length) sec('Fichas de clase', 'Como las del cole, con nota.', FICHAS.map(unitCard));
   show('#s-menu');

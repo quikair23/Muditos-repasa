@@ -1,5 +1,5 @@
 {
-  "motor": 2,
+  "motor": 3,
   "asignaturas": [
     "Matemáticas",
     "Lengua",
@@ -8,6 +8,15 @@
     "Inglés"
   ],
   "temas": [
+    {
+      "id": "mat-mental",
+      "asignatura": "Matemáticas",
+      "titulo": "Cálculo mental",
+      "orden": 0,
+      "fecha": "",
+      "estado": "abierto",
+      "version": 1
+    },
     {
       "id": "mat-t6",
       "asignatura": "Matemáticas",

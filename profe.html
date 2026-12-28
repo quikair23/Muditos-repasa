@@ -137,7 +137,7 @@
       ts.forEach(t => {
         const row = document.createElement('div'); row.className = 'trow';
         const estado = t.estado || 'auto';
-        row.innerHTML = `<div class="tt"><b>Tema ${esc(t.tema ?? '')} · ${esc(t.titulo)}</b><small class="vis"></small></div>
+        row.innerHTML = `<div class="tt"><b>${t.tema != null ? 'Tema ' + esc(t.tema) + ' · ' : ''}${esc(t.titulo)}</b><small class="vis"></small></div>
           <input type="date" value="${esc(t.fecha || '')}" aria-label="Fecha prevista">
           <div class="seg" role="group" aria-label="Estado">${['auto', 'abierto', 'cerrado'].map(e => `<button type="button" data-e="${e}" class="${e === estado ? 'on' : ''}">${e[0].toUpperCase() + e.slice(1)}</button>`).join('')}</div>`;
         const vis = () => { const v = api.visible(t); row.querySelector('.vis').innerHTML = v ? '<span class="chip good">Visible ahora</span>' : '<span class="chip">Oculto</span>'; };

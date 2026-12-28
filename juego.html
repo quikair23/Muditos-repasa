@@ -152,7 +152,7 @@
   const r = await api.sincronizarTema(CONFIG.clave);
   if (r.error === 'SESION_CADUCADA') return aLogin();
   // Cálculo mental: el nivel es común a todos los temas de Mate y se guarda en la cuenta con su propia clave.
-  if (CONFIG.calculoMental ?? CONFIG.asignatura === 'Matemáticas'){ try { await api.sincronizarTema('rep6_mental'); } catch(e){} }
+  if (CONFIG.calculoMental === true){ try { await api.sincronizarTema('rep6_mental'); } catch(e){} }
   // Sin conexión: se juega igual con lo guardado en el dispositivo y se sube después.
 
   try { await carga('motor.js?v=' + (lista.motor || 1)); } catch(e){ return aviso('No se ha podido cargar el juego', 'Comprueba la conexión a internet y vuelve a probar.'); }
