@@ -24,7 +24,7 @@
       "titulo": "Sistema métrico decimal",
       "orden": 4.5,
       "fecha": "",
-      "estado": "cerrado",
+      "estado": "abierto",
       "version": 1
     },
     {
@@ -60,7 +60,7 @@
       "tema": 5,
       "titulo": "¡Hagamos magia!",
       "fecha": "",
-      "estado": "cerrado",
+      "estado": "abierto",
       "version": 1
     },
     {
@@ -115,7 +115,7 @@
       "titulo": "Economía, sociedad y cultura",
       "orden": 0.5,
       "fecha": "",
-      "estado": "cerrado",
+      "estado": "abierto",
       "version": 1
     },
     {
