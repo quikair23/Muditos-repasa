@@ -58,7 +58,12 @@
       </form>
       <p class="fnote">Consejo: abre la creación de usuarios el día que lo hagáis en clase y ciérrala cuando estén todos.</p>
       <p class="fok" id="cOk" role="status"></p>
-      <h3 style="font-size:18px; margin-top:8px">Usuarios (<span id="nAl">0</span>)</h3>
+      <div class="inline" style="align-items:center; justify-content:space-between; margin-top:8px">
+        <h3 style="font-size:18px; margin:0">Usuarios (<span id="nAl">0</span>)</h3>
+        <div class="seg" role="group" aria-label="Filtrar por clase" id="aFiltro">
+          <button type="button" data-f="todos">Todos</button><button type="button" data-f="a">A</button><button type="button" data-f="b">B</button>
+        </div>
+      </div>
       <div id="aList"></div>
       <details style="margin-top:8px">
         <summary style="cursor:pointer; font-weight:700">Cambiar la clave del profesor</summary>
@@ -171,9 +176,20 @@
     if (r.error){ sessionStorage.removeItem(PK); $('#pBody').hidden = true; $('#fKey').hidden = false; $('#pErr').textContent = api.msg(r); return; }
     $('#pErr').textContent = ''; $('#fKey').hidden = true; $('#pBody').hidden = false;
     $('#cCode').value = r.codigo_clase; $('#cOpen').checked = !!r.registro_abierto;
-    $('#nAl').textContent = r.alumnos.length;
-    const box = $('#aList'); box.innerHTML = r.alumnos.length ? '' : '<div class="empty">Todavía no hay usuarios.</div>';
-    r.alumnos.forEach(a => {
+    alumnos = r.alumnos; pintaAlumnos();
+  }
+  /* Filtro por clase: el usuario es n.º de lista + letra (03a, 12b) */
+  const FK = 'rep6_profe_filtro';
+  let alumnos = [], filtro = localStorage.getItem(FK) || 'todos';
+  const marcaFiltro = () => document.querySelectorAll('#aFiltro button').forEach(b => b.classList.toggle('on', b.dataset.f === filtro));
+  document.querySelectorAll('#aFiltro button').forEach(b => b.onclick = () => { filtro = b.dataset.f; localStorage.setItem(FK, filtro); pintaAlumnos(); });
+  function pintaAlumnos(){
+    marcaFiltro();
+    const lista = filtro === 'todos' ? alumnos : alumnos.filter(a => a.usuario.slice(-1) === filtro);
+    $('#nAl').textContent = filtro === 'todos' ? alumnos.length : `${lista.length} de 6º ${filtro.toUpperCase()} · ${alumnos.length} en total`;
+    const box = $('#aList');
+    box.innerHTML = lista.length ? '' : `<div class="empty">${alumnos.length ? 'No hay usuarios de 6º ' + filtro.toUpperCase() + '.' : 'Todavía no hay usuarios.'}</div>`;
+    lista.forEach(a => {
       const row = document.createElement('div'); row.className = 'trow';
       row.innerHTML = `<div class="tt"><b>${esc(a.usuario)}</b><small>Creado el ${new Date(a.creado).toLocaleDateString('es-ES')}${a.bloqueado ? ' · <span class="chip warn">bloqueado 15 min</span>' : ''}</small></div>
         <input class="npin" type="text" inputmode="numeric" maxlength="6" placeholder="Nuevo PIN" aria-label="Nuevo PIN para ${esc(a.usuario)}" style="width:130px; min-height:44px; border-radius:10px; border:2px solid var(--line); background:var(--bg); color:var(--fg); font:600 16px var(--f-body); padding:0 10px">
