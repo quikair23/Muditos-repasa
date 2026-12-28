@@ -280,7 +280,9 @@ span.blank.good, span.blank.bad{border-style:solid}
 .fb.ok{background:var(--good-soft)} .fb.ko{background:var(--bad-soft)}
 .fb #fbTitle{font-weight:800; font-size:18px}
 .fb.ok #fbTitle{color:var(--good)} .fb.ko #fbTitle{color:var(--bad)}
-.fb #fbText{font-size:16px}
+.fb #fbText{font-size:16px; max-height:38vh; overflow:auto; display:flex; flex-direction:column; gap:6px}
+.fb #fbText ul{margin:2px 0 0; padding-left:20px}
+.fbans{background:var(--surface); border-radius:8px; padding:8px 10px; color:var(--fg)}
 .dockrow{display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap}
 .dockrow .btn{flex:1 1 180px; max-width:340px}
 .mult{display:inline-block; background:var(--fire); color:#fff; border-radius:6px; padding:0 6px; font-size:14px; margin-left:4px}
@@ -371,6 +373,31 @@ a.btn:not(.ghost){color:var(--accent-ink)}
 .fnote{margin:0; font-size:14px; color:var(--muted)}
 .privacy{max-width:520px}
 .subjects{display:flex; flex-direction:column; gap:28px}
+/* Portada: tarjetas de asignatura */
+.asigs{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px}
+@media (max-width:560px){ .asigs{grid-template-columns:1fr} }
+.acard{--c:var(--accent); --cs:var(--accent-soft); position:relative; display:flex; align-items:center; gap:18px; text-align:left; text-decoration:none; color:inherit;
+  background:var(--surface); border:1px solid var(--line); border-radius:18px; padding:18px 20px; box-shadow:var(--shadow); transition:border-color .15s, transform .08s; min-width:0}
+.acard:hover{border-color:var(--c)}
+.acard:active{transform:scale(.985)}
+.acard .aart{flex:0 0 auto; width:96px; height:96px; border-radius:16px; background:var(--cs); color:var(--c); display:grid; place-items:center}
+.acard .aart svg{width:72px; height:72px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round}
+.acard .aart svg .soft{fill:currentColor; fill-opacity:.14}
+.acard .atxt{display:flex; flex-direction:column; gap:4px; min-width:0}
+.acard .aname{font-family:var(--f-display); font-weight:800; font-size:24px; line-height:1.1}
+.acard .acount{font-size:15px; color:var(--muted)}
+.acard .acount b{color:var(--c)}
+.acard.vacia{opacity:.6}
+.acard.mat, .ahead.mat{--c:var(--p1); --cs:var(--p1s)} .acard.len, .ahead.len{--c:var(--p2); --cs:var(--p2s)}
+.acard.cn, .ahead.cn{--c:var(--p0); --cs:var(--p0s)} .acard.cs, .ahead.cs{--c:var(--p3); --cs:var(--p3s)}
+@media (max-width:560px){ .acard .aart{width:76px; height:76px} .acard .aart svg{width:58px; height:58px} .acard .aname{font-size:21px} }
+.backrow{display:flex}
+.ahead{--c:var(--accent); --cs:var(--accent-soft); display:flex; align-items:center; gap:18px}
+.ahead .aart{flex:0 0 auto; width:84px; height:84px; border-radius:16px; display:grid; place-items:center; background:var(--cs); color:var(--c)}
+.ahead .intro h1{font-size:clamp(30px,6vw,48px)}
+@media (max-width:560px){ .ahead{align-items:flex-start} .ahead .aart{width:64px; height:64px} .ahead .aart svg{width:44px; height:44px} }
+.ahead .aart svg{width:54px; height:54px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round}
+.ahead .aart svg .soft{fill:currentColor; fill-opacity:.14}
 .center-msg{min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; justify-content:center; align-items:flex-start; gap:14px; padding-block:40px}
 .center-msg h2{font-size:clamp(26px,5vw,36px)}
 .center-msg p{margin:0; color:var(--muted); font-size:17px; max-width:48ch}

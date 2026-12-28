@@ -65,13 +65,20 @@
   <p class="fnote privacy"><a href="profe.html">Área del profesor</a></p>
 </main>
 
-<!-- ============ TEMAS ============ -->
-<main class="wrap portal" id="v-temas" hidden>
+<!-- ============ ASIGNATURAS ============ -->
+<main class="wrap portal" id="v-asig" hidden>
   <div class="intro">
     <div class="eyebrow">6º de Primaria</div>
     <h1 id="hola"></h1>
-    <p>Elige un tema para repasar. Los temas nuevos aparecen aquí cuando empezáis a trabajarlos en clase.</p>
+    <p>Elige una asignatura para ver sus temas.</p>
   </div>
+  <div id="listaAsig" class="asigs"></div>
+</main>
+
+<!-- ============ TEMAS DE UNA ASIGNATURA ============ -->
+<main class="wrap portal" id="v-temas" hidden>
+  <div class="backrow"><a class="btn ghost sm" href="#" id="btnAsig">← Asignaturas</a></div>
+  <div class="ahead" id="aHead"></div>
   <div id="listaTemas" class="subjects"></div>
 </main>
 
@@ -109,7 +116,7 @@
   ['#inUser', '#nwUser'].forEach(s => $(s).addEventListener('input', e => { const i = e.target, v = i.value.toLowerCase().replace(/\s/g, ''); if (v !== i.value) i.value = v; }));
 
   const ocupado = (btn, si, txt) => { btn.disabled = si; if (txt) btn.textContent = txt; };
-  const despues = () => { if (destino) location.replace(destino); else mostrarTemas(); };
+  const despues = () => { if (destino) location.replace(destino); else ruta(); };
 
   $('#fIn').addEventListener('submit', async e => {
     e.preventDefault(); const err = $('#inErr'); err.textContent = '';
@@ -139,34 +146,100 @@
 
   function mostrarLogin(){
     $('#who').hidden = $('#btnOut').hidden = true;
-    $('#v-temas').hidden = true; $('#v-login').hidden = false;
+    $('#v-asig').hidden = $('#v-temas').hidden = true; $('#v-login').hidden = false;
     if (!api.configurado()) $('#inErr').textContent = api.ERR.SIN_CONFIG;
   }
 
-  /* ---------- Temas ---------- */
-  async function mostrarTemas(){
-    const s = api.sesion(); if (!s) return mostrarLogin();
+  /* ---------- Asignaturas (dibujos de línea propios, 64×64) ---------- */
+  const ART = {
+    mat: `<svg viewBox="0 0 64 64" aria-hidden="true">
+      <rect class="soft" x="6" y="44" width="52" height="12" rx="2"/>
+      <path d="M14 44v5M22 44v3M30 44v5M38 44v3M46 44v5"/>
+      <circle cx="32" cy="9" r="3"/><path d="M30.5 11.5 19 38M33.5 11.5 45 38M19 38l-1 3M24.5 25.5h15"/></svg>`,
+    len: `<svg viewBox="0 0 64 64" aria-hidden="true">
+      <path class="soft" d="M32 18C25 12 14 12 6 14v36c8-2 19-2 26 4 7-6 18-6 26-4V14c-8-2-19-2-26 4Z"/>
+      <path d="M32 18v36M12 24c5-1 10-1 14 1M12 31c5-1 10-1 14 1M12 38c5-1 10-1 14 1M38 25c4-2 9-2 14-1M38 32c4-2 9-2 14-1M38 39c4-2 9-2 14-1"/></svg>`,
+    cn: `<svg viewBox="0 0 64 64" aria-hidden="true">
+      <path class="soft" d="M18 44h28l5 8c2 3 0 6-4 6H17c-4 0-6-3-4-6Z"/>
+      <path d="M24 8h14M27 8v18L13 52c-2 3 0 6 4 6h30c4 0 6-3 4-6L37 26V8M19 44h26"/>
+      <circle cx="28" cy="50" r="1.6"/><circle cx="35" cy="47" r="1.2"/>
+      <path d="M37 14c5-7 13-8 20-6-2 7-10 11-17 9M40 16c4-2 8-5 11-7"/></svg>`,
+    cs: `<svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle class="soft" cx="32" cy="28" r="19"/>
+      <ellipse cx="32" cy="28" rx="8.5" ry="19"/><path d="M13 28h38M16 18h32M16 38h32"/>
+      <path d="M10 33a22 22 0 0 0 38 12M32 50v6M22 58h20"/></svg>`,
+    otra: `<svg viewBox="0 0 64 64" aria-hidden="true"><rect class="soft" x="10" y="10" width="44" height="44" rx="8"/><path d="M22 26h20M22 34h20M22 42h12"/></svg>`
+  };
+  const ASIG = [
+    {n:'Matemáticas', slug:'matematicas', c:'mat'},
+    {n:'Lengua', slug:'lengua', c:'len'},
+    {n:'Ciencias Naturales', slug:'naturales', c:'cn'},
+    {n:'Ciencias Sociales', slug:'sociales', c:'cs'},
+  ];
+  const slugDe = n => n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+  let LISTA = null;
+  async function cargar(){
+    if (LISTA) return LISTA;
+    LISTA = await api.cargarTemas(); return LISTA;
+  }
+  function entrarVista(id){
+    const s = api.sesion();
     $('#who').textContent = '👤 ' + s.usuario; $('#who').hidden = $('#btnOut').hidden = false;
-    $('#hola').textContent = `Hola, ${s.usuario}`;
-    $('#v-login').hidden = true; $('#v-temas').hidden = false;
-    const box = $('#listaTemas'); box.innerHTML = '<div class="empty">Cargando temas…</div>';
+    $('#v-login').hidden = true; $('#v-asig').hidden = id !== 'asig'; $('#v-temas').hidden = id !== 'temas';
+    window.scrollTo(0, 0);
+  }
+  const ordenTema = (x, y) => (x.orden ?? x.tema ?? 0) - (y.orden ?? y.tema ?? 0);   // «orden» (opcional) cambia el orden en que se dan
+
+  /* Lista de asignaturas: las 4 fijas y, si algún día hay temas abiertos de otra (Inglés), también esa */
+  function asignaturas(temas){
+    const extra = [...new Set(temas.map(t => t.asignatura))].filter(a => !ASIG.some(x => x.n === a)).map(a => ({n:a, slug:slugDe(a), c:'otra'}));
+    return [...ASIG, ...extra];
+  }
+
+  async function mostrarAsignaturas(){
+    entrarVista('asig');
+    $('#hola').textContent = `Hola, ${api.sesion().usuario}`;
+    const box = $('#listaAsig'); box.innerHTML = '<div class="empty">Cargando…</div>';
     let lista;
-    try { lista = await api.cargarTemas(); } catch(e){ box.innerHTML = '<div class="empty">No se han podido cargar los temas. Comprueba la conexión.</div>'; return; }
+    try { lista = await cargar(); } catch(e){ box.innerHTML = '<div class="empty">No se han podido cargar los temas. Comprueba la conexión.</div>'; return; }
     const temas = (lista.temas || []).filter(api.visible);
-    if (!temas.length){ box.innerHTML = '<div class="empty">Todavía no hay temas abiertos.</div>'; return; }
-    const orden = lista.asignaturas || [...new Set(temas.map(t => t.asignatura))];
-    box.innerHTML = '';
-    orden.forEach(a => {
-      const ts = temas.filter(t => t.asignatura === a).sort((x, y) => (x.orden ?? x.tema ?? 0) - (y.orden ?? y.tema ?? 0));   // «orden» (opcional) cambia el orden en que se dan if (!ts.length) return;
-      const sec = document.createElement('section'); sec.className = 'sec';
-      sec.innerHTML = `<div class="sec-head"><h3>${esc(a)}</h3><p>${ts.length} ${ts.length === 1 ? 'tema' : 'temas'}</p></div><div class="grid">${ts.map(t =>
-        `<a class="ucard" href="juego.html?t=${encodeURIComponent(t.id)}"><span class="eyebrow">${t.tema != null ? 'Tema ' + esc(t.tema) : 'Siempre disponible'}</span><span class="ctitle">${esc(t.titulo)}</span><span class="cmeta">${t.tema != null ? 'Practicar, exámenes y fichas' : '8 niveles · series con tiempo'}</span></a>`).join('')}</div>`;
-      box.appendChild(sec);
-    });
+    box.innerHTML = asignaturas(temas).map(a => {
+      const n = temas.filter(t => t.asignatura === a.n && t.tema != null).length;
+      const txt = n ? `<b>${n}</b> ${n === 1 ? 'tema abierto' : 'temas abiertos'}` : 'Todavía no hay temas';
+      return `<a class="acard ${a.c}${n || temas.some(t => t.asignatura === a.n) ? '' : ' vacia'}" href="#${a.slug}"><span class="aart">${ART[a.c] || ART.otra}</span>
+        <span class="atxt"><span class="aname">${esc(a.n)}</span><span class="acount">${txt}</span></span></a>`;
+    }).join('');
     api.subirPendientes();
   }
 
-  if (api.sesion()) { if (destino) location.replace(destino); else mostrarTemas(); } else mostrarLogin();
+  async function mostrarTemas(slug){
+    entrarVista('temas');
+    const box = $('#listaTemas'); box.innerHTML = '<div class="empty">Cargando temas…</div>'; $('#aHead').innerHTML = '';
+    let lista;
+    try { lista = await cargar(); } catch(e){ box.innerHTML = '<div class="empty">No se han podido cargar los temas. Comprueba la conexión.</div>'; return; }
+    const todos = (lista.temas || []).filter(api.visible);
+    const a = asignaturas(todos).find(x => x.slug === slug);
+    if (!a){ location.hash = ''; return; }
+    $('#aHead').className = 'ahead ' + a.c;
+    $('#aHead').innerHTML = `<span class="aart">${ART[a.c] || ART.otra}</span><div class="intro"><div class="eyebrow">6º de Primaria</div><h1>${esc(a.n)}</h1>
+      <p>Elige un tema para repasar. Los temas nuevos aparecen aquí cuando empezáis a trabajarlos en clase.</p></div>`;
+    const ts = todos.filter(t => t.asignatura === a.n).sort(ordenTema);
+    if (!ts.length){ box.innerHTML = '<div class="empty">Todavía no hay temas abiertos en esta asignatura.</div>'; return; }
+    box.innerHTML = `<div class="grid">${ts.map(t =>
+      `<a class="ucard${t.tema == null ? ' mix' : ''}" href="juego.html?t=${encodeURIComponent(t.id)}"><span class="eyebrow">${t.tema != null ? 'Tema ' + esc(t.tema) : 'Siempre disponible'}</span><span class="ctitle">${esc(t.titulo)}</span><span class="cmeta">${t.tema != null ? 'Practicar, exámenes y fichas' : '8 niveles · series con tiempo'}</span></a>`).join('')}</div>`;
+    api.subirPendientes();
+  }
+
+  /* El hash dice qué se ve: vacío = asignaturas; #matematicas, #lengua… = temas de esa asignatura */
+  function ruta(){
+    if (!api.sesion()) return mostrarLogin();
+    const h = decodeURIComponent(location.hash.slice(1));
+    if (h) mostrarTemas(h); else mostrarAsignaturas();
+  }
+  window.addEventListener('hashchange', ruta);
+
+  if (api.sesion()) { if (destino) location.replace(destino); else ruta(); } else mostrarLogin();
 })();
 </script>
 </body>

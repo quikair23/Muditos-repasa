@@ -19,14 +19,14 @@
     <div class="loader" id="loadSpin" aria-hidden="true"></div>
     <h2 id="loadTitle">Cargando…</h2>
     <p id="loadText"></p>
-    <a class="btn ghost" href="index.html" id="loadBack" hidden>← Volver a los temas</a>
+    <a class="btn ghost" href="index.html" id="loadBack" data-back hidden>← Volver a los temas</a>
   </div>
 </section>
 
 <!-- ============ INICIO ============ -->
 <section id="s-start" class="screen">
   <div class="wrap">
-    <div class="topright"><a class="btn ghost sm" href="index.html">← Todos los temas</a><button class="iconbtn theme-btn" type="button" aria-label="Cambiar modo claro u oscuro">🌙</button></div>
+    <div class="topright"><a class="btn ghost sm" href="index.html" data-back>← Todos los temas</a><button class="iconbtn theme-btn" type="button" aria-label="Cambiar modo claro u oscuro">🌙</button></div>
     <div class="hero">
       <div class="hero-mark" id="heroMark" aria-hidden="true"></div>
       <div>
@@ -51,7 +51,7 @@
   <div class="header"><div class="wrap">
     <h2 id="hello"></h2>
     <button class="btn ghost sm" type="button" id="btnHist">Partidas</button>
-    <a class="btn ghost sm" href="index.html">Temas</a>
+    <a class="btn ghost sm" href="index.html" data-back>Temas</a>
     <button class="iconbtn theme-btn" type="button" aria-label="Cambiar modo claro u oscuro">🌙</button>
   </div></div>
   <div class="wrap menu" id="menuBody"></div>
@@ -145,6 +145,13 @@
   try { lista = await api.cargarTemas(); } catch(e){ return aviso('No se ha podido cargar', 'Comprueba la conexión a internet y vuelve a probar.'); }
   const t = (lista.temas || []).find(x => x.id === id);
   if (!t) return aviso('Tema no encontrado', 'Vuelve a la lista de temas y elige uno.');
+  // Los enlaces de vuelta llevan a los temas de la asignatura de este tema (portada: index.html#matematicas…)
+  const SLUG = {'Matemáticas':'matematicas', 'Lengua':'lengua', 'Ciencias Naturales':'naturales', 'Ciencias Sociales':'sociales'};
+  const slug = SLUG[t.asignatura] || String(t.asignatura || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  document.querySelectorAll('[data-back]').forEach(a => {
+    a.href = 'index.html#' + slug;
+    if (a.id === 'loadBack' || a.textContent.startsWith('←')) a.textContent = '← Temas de ' + t.asignatura;
+  });
   if (!api.visible(t)) return aviso('Este tema aún no está disponible', 'Tu profe lo abrirá cuando empecéis a trabajarlo en clase.');
 
   try { await carga('ayudas.js?v=' + (lista.motor || 1)); await carga('temas/' + id + '.js?v=' + (t.version || 1)); } catch(e){ return aviso('No se ha podido cargar el tema', 'Comprueba la conexión a internet y vuelve a probar.'); }

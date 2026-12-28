@@ -104,10 +104,13 @@ const gradeCls = n => n >= 7 ? 'good' : n >= 5 ? 'warn' : 'bad';
 
 /* ---------- Registro de preguntas, exámenes y fichas ---------- */
 const QBYID = {};
+/* Las preguntas propias de examen de un apartado (exam:[…] en el tema) se pasan a «examQs»:
+   en el motor, «exam» solo marca las unidades que SON exámenes (si no, el apartado se jugaba como examen). */
 UNITS.forEach(u => { u.label = 'Apartado ' + u.num; u.questions.forEach((q, i) => { q.id = u.id + '-' + i; q._u = u; QBYID[q.id] = q; });
-  (u.exam || []).forEach((q, i) => { q.id = u.id + '-e' + i; q._u = u; QBYID[q.id] = q; }); });
+  u.examQs = Array.isArray(u.exam) ? u.exam : []; delete u.exam;
+  u.examQs.forEach((q, i) => { q.id = u.id + '-e' + i; q._u = u; QBYID[q.id] = q; }); });
 /* Preguntas para los exámenes: las propias del apartado (exam:[…]) si las tiene; si no, las de práctica */
-const exPool = u => u.exam && u.exam.length ? u.exam : u.questions;
+const exPool = u => u.examQs.length ? u.examQs : u.questions;
 const MIX = {id:'mezcla', label:'Todo el tema', title:'Mezcla rápida', mix:true, get questions(){ return UNITS.flatMap(u => u.questions); }};
 function seeded(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -282,12 +285,20 @@ function timeUp(){
 
 const findUnit = id => [...UNITS, MIX, ...EXAMS, ...FICHAS, MENTALU].find(u => u.id === id);
 
-/* Elegir preguntas de práctica: primero algunas falladas, luego las no vistas, luego las menos repetidas */
+/* Preguntas por ronda de un apartado: «ronda» del apartado si la tiene; si no, 5 en los de menos peso,
+   7 en los de banco grande (21 o más) y 6 en el resto */
+function roundSize(u){
+  if (u.ronda) return Math.min(u.ronda, u.questions.length);
+  return Math.min(peso(u) < 1 ? 5 : u.questions.length >= 21 ? 7 : 6, u.questions.length);
+}
+/* Elegir preguntas de práctica: primero las no vistas, luego las falladas, luego las menos repetidas.
+   Así no se repite ninguna hasta haber visto todo el banco del apartado. */
 function pickRound(qs, n){
   const seen = prof().seen, g0 = [], g1 = [], g2 = [];
   shuffle(qs).forEach(q => { const s = seen[q.id]; if (!s) g0.push(q); else if (!s.ok) g1.push(q); else g2.push(q); });
+  g1.sort((a, b) => seen[a.id].n - seen[b.id].n);
   g2.sort((a, b) => seen[a.id].n - seen[b.id].n);
-  return shuffle([...g1.slice(0, 2), ...g0, ...g1.slice(2), ...g2].slice(0, n));
+  return shuffle([...g0, ...g1, ...g2].slice(0, n));
 }
 /* Mezcla: apartados elegidos al azar según su peso, como mucho 2 preguntas de cada uno */
 function pickMix(){
@@ -638,7 +649,7 @@ function newGame(unit, qs, save = true){
     gameId: save ? newId() : null, startXP: prof().xp, newBadges:[]});
   show('#s-game'); renderQ();
 }
-function startUnit(u){ if (u.mental){ S.mentalNivel = nivelMental(); return newGame(u, genMental(S.mentalNivel), false); } newGame(u, (u.exam || u.ficha) ? u.questions.slice() : u.mix ? pickMix() : pickRound(u.questions, ROUND)); }
+function startUnit(u){ if (u.mental){ S.mentalNivel = nivelMental(); return newGame(u, genMental(S.mentalNivel), false); } newGame(u, (u.exam || u.ficha) ? u.questions.slice() : u.mix ? pickMix() : pickRound(u.questions, roundSize(u))); }
 async function openUnit(u){
   const p = pausedGame(u.id); if (!p) return startUnit(u);
   const r = await ask({title:`Tienes «${u.title}» a medias`, text:`Llevas ${p.i} de ${p.qs.length} preguntas. ¿Sigues donde lo dejaste?`, yes:'Continuar', no:'Empezar de nuevo'});
@@ -712,22 +723,19 @@ function check(){
     }
     return;
   }
+  /* Práctica: un solo intento. Si falla, se marca lo que está mal y se enseña la respuesta correcta al momento */
+  api.reveal();
   if (r.score === 1){
-    api.reveal();
-    let gain = S.tries === 1 ? 10 : 5, mult = 1;
-    if (S.tries === 1){ S.streak++; mult = S.streak >= 5 ? 3 : S.streak >= 3 ? 2 : 1; gain *= mult; } else S.streak = 0;
+    S.streak++; const mult = S.streak >= 5 ? 3 : S.streak >= 3 ? 2 : 1;
+    let gain = 10 * mult;
     if (S.hint) gain = Math.max(2, gain - 5);
-    resolve(q, 1, S.tries === 1 ? ans : S.firstAns, gain);
+    resolve(q, 1, ans, gain);
     setDock('next', `¡Correcto! +${gain} XP` + (mult > 1 ? `<span class="mult">racha x${mult}</span>` : ''), [r.note ? esc(r.note) : '', q.info ? fx(q.info) : ''].filter(Boolean).join('<br>'), 'ok');
-  } else if (S.tries === 1){
-    S.streak = 0; S.firstAns = ans; updateHud();
-    api.markWrong();
-    const help = r.why || (hintOf(q) ? '💡 ' + hintOf(q) : '');
-    setDock('answer', 'No es correcto. Corrige lo marcado y vuelve a comprobar.', help ? fx(help) : '', 'ko');
   } else {
-    api.reveal();
-    resolve(q, r.score, S.firstAns, 0);
-    setDock('next', 'Esta es la respuesta correcta', q.info ? fx(q.info) : '', 'ko');
+    S.streak = 0;
+    resolve(q, r.score, ans, 0);
+    const extra = [r.why ? fx(r.why) : '', q.info ? '💡 ' + fx(q.info) : ''].filter(Boolean).join('<br>');
+    setDock('next', 'No es correcto', `<div class="fbans"><b>Respuesta correcta:</b> ${answerHTML(q)}</div>` + (extra ? `<div>${extra}</div>` : ''), 'ko');
   }
 }
 function resolve(q, score, ans, gain = 0){
@@ -775,7 +783,7 @@ function finish(){
       : `Sigues en el <b>nivel ${niv}</b>. Con 8 aciertos o más subirás al siguiente.`;
   }
   saveProf(p);
-  if (S.mode === 'practice' && n >= ROUND && first === n) award('perfecta');
+  if (S.mode === 'practice' && n >= (S.unit.mix || S.unit.virtual ? ROUND : roundSize(S.unit)) && first === n) award('perfecta');
   if (S.unit.exam && nota >= 9) award('examen9');
   const p2 = prof();
   if (UNITS.length && UNITS.every(u => p2.done[u.id])) award('todos');
@@ -801,7 +809,7 @@ function showSummary({n, sum, first, nota}){
   const tips = [];
   if (S.unit.mental && S.mentalMsg) tips.push(S.mentalMsg);
   else if (weak.length && (S.unit.exam || S.unit.ficha || S.unit.mix || S.unit.virtual)) tips.push(`Te conviene repasar: <b>${weak.map(u => esc(u.title)).join(', ')}</b>.`);
-  else if (S.mode === 'practice' && first < n - 1) tips.push('Haz otra ronda de este apartado: saldrán preguntas nuevas y alguna de las que has fallado.');
+  else if (S.mode === 'practice' && first < n - 1) tips.push('Haz otra ronda de este apartado: saldrán preguntas nuevas. Con «Repasar los fallos» vuelves a las que has fallado.');
   const hints = S.res.filter(r => r.hint).length;
   const nb = S.newBadges.map(id => BADGES.find(b => b.id === id)).filter(Boolean);
   const body = $('#sumBody');
@@ -876,8 +884,9 @@ function unitCard(u){
     meta = `Nivel ${niv} de 8: ${MENTAL_NOMBRES[niv - 1]}. Con 8 aciertos de ${MENTAL_N} subes de nivel.`;
     extra = `<div class="seen"><div class="meter"><i style="width:${niv / 8 * 100}%"></i></div><small>Nivel ${niv} de 8${b != null ? ` · récord en este nivel: ${b}/${MENTAL_N}` : ''}</small></div>`; }
   else { const seen = u.questions.filter(q => p.seen[q.id]).length;
-    meta = `Rondas de ${ROUND} preguntas al azar`;
-    extra = `<div class="seen"><div class="meter"><i style="width:${seen / u.questions.length * 100}%"></i></div><small>Has visto ${seen} de ${u.questions.length}${p.best[u.id] != null ? ` · récord ${p.best[u.id]}/${ROUND}` : ''}</small></div>`; }
+    const rs = roundSize(u);
+    meta = `Rondas de ${rs} preguntas: cada vez salen otras`;
+    extra = `<div class="seen"><div class="meter"><i style="width:${seen / u.questions.length * 100}%"></i></div><small>Has visto ${seen} de ${u.questions.length}${p.best[u.id] != null ? ` · récord ${Math.min(p.best[u.id], rs)}/${rs}` : ''}</small></div>`; }
   c.innerHTML = `<span class="eyebrow">${esc(u.label)}</span><span class="ctitle">${fx(u.title)}</span><span class="cmeta">${meta}</span>
     <span class="chips">${paused ? `<span class="chip warn">A medias · ${paused.i}/${paused.qs.length}</span>` : ''}</span>${extra}`;
   c.onclick = () => openUnit(u);
@@ -897,7 +906,7 @@ function showMenu(){
   body.appendChild(lvl);
   const sec = (title, sub, cards) => { const s = el('section', 'sec'); s.innerHTML = `<div class="sec-head"><h3>${title}</h3><p>${sub}</p></div>`;
     const g = el('div', 'grid'); cards.forEach(c => g.appendChild(c)); s.appendChild(g); body.appendChild(s); };
-  if (UNITS.length) sec('Practicar', 'Con pistas y explicación. Cada ronda cambia las preguntas.', [...UNITS.map(unitCard), unitCard(MIX)]);
+  if (UNITS.length) sec('Practicar', 'Rondas cortas con pistas. Si fallas, ves al momento la respuesta correcta. Cada ronda trae preguntas nuevas.', [...UNITS.map(unitCard), unitCard(MIX)]);
   if (MENTAL_ON) sec('Cálculo mental', 'Juega cuando quieras: tu nivel se guarda. Con 8 aciertos de 10 subes de nivel. ¡Contesta antes de que se acabe la barra!', [unitCard(MENTALU)]);
   if (EXAMS.length) sec('Exámenes', `${EXAM_SIZE} preguntas de todo el tema, sin pistas. Ves la corrección al final.`, EXAMS.map(unitCard));
   if (FICHAS.length) sec('Fichas de clase', 'Como las del cole, con nota.', FICHAS.map(unitCard));
